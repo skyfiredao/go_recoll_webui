@@ -108,3 +108,42 @@ func TestBreadcrumbs(t *testing.T) {
 		t.Errorf("last crumb name = %q, want c", bc[2].Name)
 	}
 }
+
+func TestShallowTreeAndChildren(t *testing.T) {
+	root := setupTree(t)
+	tree, err := ShallowTree(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tree.Loaded {
+		t.Fatal("root must be Loaded")
+	}
+	for _, c := range tree.Children {
+		if c.IsDir && (c.Loaded || len(c.Children) != 0) {
+			t.Errorf("subdir %q must start unloaded: %+v", c.RelPath, c)
+		}
+	}
+
+	expanded, err := ShallowTree(root, "sub/deep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sub *Node
+	for _, c := range expanded.Children {
+		if c.RelPath == "sub" {
+			sub = c
+		}
+	}
+	if sub == nil || !sub.Loaded {
+		t.Fatalf("ancestor sub must be loaded: %+v", sub)
+	}
+	var deep *Node
+	for _, c := range sub.Children {
+		if c.RelPath == "sub/deep" {
+			deep = c
+		}
+	}
+	if deep == nil || !deep.Loaded || len(deep.Children) != 1 || deep.Children[0].RelPath != "sub/deep/d.md" {
+		t.Fatalf("active dir sub/deep must be loaded with d.md: %+v", deep)
+	}
+}

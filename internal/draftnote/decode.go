@@ -122,16 +122,13 @@ func Decode(data []byte, pin string) (Note, error) {
 	if err != nil {
 		return fail("cannot initialize note cipher")
 	}
-	nonce := sha256.Sum256([]byte("draftnote-segment-v1\x00" + n.ID))
-	aad := []byte("draftnote-note-segment-v1\x00")
-	aad = binary.BigEndian.AppendUint64(aad, uint64(len(n.ID)))
-	aad = append(aad, n.ID...)
+	nonce, aad := noteNonceAndAAD(n.ID)
 	open := func(blob string) (string, error) {
 		ct, err := base64.StdEncoding.Strict().DecodeString(blob)
 		if err != nil || len(ct) < 16 {
 			return "", errors.New("invalid encrypted segment")
 		}
-		input := append(append([]byte{}, nonce[:12]...), ct...)
+		input := append(append([]byte{}, nonce[:]...), ct...)
 		pt, err := cipher.Decrypt(input, aad)
 		if err != nil || !utf8.Valid(pt) {
 			return "", errors.New("incorrect PIN or corrupted encrypted note")
@@ -152,6 +149,16 @@ func Decode(data []byte, pin string) (Note, error) {
 	}
 	n.Body = body.String()
 	return n, nil
+}
+
+func noteNonceAndAAD(id string) ([12]byte, []byte) {
+	digest := sha256.Sum256([]byte("draftnote-segment-v1\x00" + id))
+	var nonce [12]byte
+	copy(nonce[:], digest[:12])
+	aad := []byte("draftnote-note-segment-v1\x00")
+	aad = binary.BigEndian.AppendUint64(aad, uint64(len(id)))
+	aad = append(aad, id...)
+	return nonce, aad
 }
 
 func rawSegments(body json.RawMessage) []json.RawMessage {

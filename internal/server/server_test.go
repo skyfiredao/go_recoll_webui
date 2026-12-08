@@ -356,8 +356,6 @@ func TestSettingsHardCeilings(t *testing.T) {
 	for _, c := range []struct{ name, val string }{
 		{"perpage", "2000000000"},
 		{"maxresults", "2000000000"},
-		{"context", "2000000000"},
-		{"maxchars", "2000000000"},
 		{"dirdepth", "2000000000"},
 	} {
 		r.AddCookie(&http.Cookie{Name: c.name, Value: c.val})
@@ -368,12 +366,6 @@ func TestSettingsHardCeilings(t *testing.T) {
 	}
 	if cfg.MaxResults > hardMaxResults {
 		t.Errorf("MaxResults %d exceeds ceiling", cfg.MaxResults)
-	}
-	if cfg.Context > hardMaxContext {
-		t.Errorf("Context %d exceeds ceiling", cfg.Context)
-	}
-	if cfg.MaxChars > hardMaxChars {
-		t.Errorf("MaxChars %d exceeds ceiling", cfg.MaxChars)
 	}
 	if cfg.DirDepth > hardMaxDirDepth {
 		t.Errorf("DirDepth %d exceeds ceiling", cfg.DirDepth)
@@ -415,5 +407,109 @@ func TestClientErrorHidesCause(t *testing.T) {
 	}
 	if !strings.Contains(body, "search failed") {
 		t.Errorf("error body missing public message: %q", body)
+	}
+}
+
+func TestHTMLImagesRewrittenAndServedByRaw(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "_resources"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pngBytes := []byte("\x89PNG\r\n\x1a\n")
+	if err := os.WriteFile(filepath.Join(root, "_resources", "pic.png"), pngBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	htmlDoc := `<html><body><div id="rendered-md"><p><img src="../_resources/pic.png" alt="p"></p></div></body></html>`
+	if err := os.WriteFile(filepath.Join(root, "sub", "note.html"), []byte(htmlDoc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(Config{TopDir: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := s.Routes()
+
+	for _, target := range []string{"/view?p=sub/note.html", "/preview?p=sub/note.html&q=test"} {
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, httptest.NewRequest("GET", target, nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d", target, w.Code)
+		}
+		if !strings.Contains(w.Body.String(), `src="/raw?p=_resources%2Fpic.png"`) {
+			t.Errorf("GET %s did not rewrite image src: %s", target, w.Body.String())
+		}
+	}
+
+	wRaw := httptest.NewRecorder()
+	routes.ServeHTTP(wRaw, httptest.NewRequest("GET", "/raw?p=_resources%2Fpic.png", nil))
+	if wRaw.Code != http.StatusOK {
+		t.Fatalf("GET /raw = %d", wRaw.Code)
+	}
+	if string(wRaw.Body.Bytes()) != string(pngBytes) {
+		t.Errorf("GET /raw body mismatch")
+	}
+	if wRaw.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("missing nosniff header")
+	}
+	if !strings.Contains(wRaw.Header().Get("Content-Security-Policy"), "sandbox") {
+		t.Errorf("missing sandbox CSP header")
+	}
+
+	wEscape := httptest.NewRecorder()
+	routes.ServeHTTP(wEscape, httptest.NewRequest("GET", "/raw?p=../etc/passwd", nil))
+	if wEscape.Code != http.StatusBadRequest {
+		t.Errorf("GET /raw escape = %d, want 400", wEscape.Code)
+	}
+}
+
+func TestLazyDirectoryTreeAndFragmentView(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "sub", "deep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "sub", "deep", "nested.md"), []byte("# Nested"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(Config{TopDir: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := s.Routes()
+
+	wHome := httptest.NewRecorder()
+	routes.ServeHTTP(wHome, httptest.NewRequest("GET", "/", nil))
+	home := wHome.Body.String()
+	if !strings.Contains(home, `data-path="sub" data-lazy="1"`) {
+		t.Errorf("home must render sub as lazy directory")
+	}
+	if strings.Contains(home, "nested.md") {
+		t.Errorf("home must not embed deep nested files")
+	}
+
+	wChild := httptest.NewRecorder()
+	routes.ServeHTTP(wChild, httptest.NewRequest("GET", "/documents/children?d=sub%2Fdeep", nil))
+	if wChild.Code != http.StatusOK || !strings.Contains(wChild.Body.String(), "nested.md") {
+		t.Errorf("GET /documents/children failed: code=%d body=%s", wChild.Code, wChild.Body.String())
+	}
+
+	wBad := httptest.NewRecorder()
+	routes.ServeHTTP(wBad, httptest.NewRequest("GET", "/documents/children?d=..", nil))
+	if wBad.Code != http.StatusBadRequest {
+		t.Errorf("GET /documents/children?d=.. = %d, want 400", wBad.Code)
+	}
+
+	reqFrag := httptest.NewRequest("GET", "/view?p=sub/deep/nested.md", nil)
+	reqFrag.Header.Set("X-Wiki-Fragment", "1")
+	wFrag := httptest.NewRecorder()
+	routes.ServeHTTP(wFrag, reqFrag)
+	frag := wFrag.Body.String()
+	if wFrag.Code != http.StatusOK || !strings.Contains(frag, "Nested") {
+		t.Fatalf("fragment /view failed: code=%d", wFrag.Code)
+	}
+	if strings.Contains(frag, `data-path="sub"`) {
+		t.Errorf("fragment /view must skip rendering sidebar tree")
 	}
 }

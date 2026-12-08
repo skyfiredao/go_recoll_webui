@@ -18,40 +18,8 @@ import (
 	"go_recoll_webui/internal/wikilink"
 )
 
-func (s *Server) startCatalogRefresh() {
-	ctx, cancel := context.WithCancel(context.Background())
-	s.lexiconCancel, s.lexiconDone = cancel, make(chan struct{})
-	interval := s.cfg.CatalogInterval
-	if interval <= 0 {
-		interval = time.Minute
-	}
-	go func() {
-		defer close(s.lexiconDone)
-		timer := time.NewTimer(interval)
-		defer timer.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-timer.C:
-				scanCtx, stop := context.WithTimeout(ctx, time.Minute)
-				err := s.lexicon.Refresh(scanCtx)
-				stop()
-				if err != nil && ctx.Err() == nil {
-					log.Printf("Dictionary catalog refresh failed: %v", err)
-				}
-				timer.Reset(interval)
-			}
-		}
-	}()
-}
-
 func (s *Server) Close() error {
 	s.closeOnce.Do(func() {
-		if s.lexiconCancel != nil {
-			s.lexiconCancel()
-			<-s.lexiconDone
-		}
 		if s.transfers != nil {
 			s.closeErr = s.transfers.Close()
 		}
@@ -96,26 +64,14 @@ func (s *Server) dictionaryRequest(w http.ResponseWriter, r *http.Request, metho
 		return false
 	}
 	if method == http.MethodPost {
-		if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
-			http.Error(w, "cross-site request rejected", http.StatusForbidden)
+		if !checkSameOrigin(w, r) {
 			return false
-		}
-		if origin := r.Header.Get("Origin"); origin != "" {
-			u, err := url.Parse(origin)
-			if err != nil || !strings.EqualFold(u.Host, r.Host) || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
-				http.Error(w, "cross-origin request rejected", http.StatusForbidden)
-				return false
-			}
 		}
 		if s.lexicon == nil {
 			http.Error(w, "dictionary unavailable; check -data-dir and wiki.db", http.StatusServiceUnavailable)
 			return false
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "invalid dictionary form", http.StatusBadRequest)
-			return false
-		}
+		return parseLimitedForm(w, r, 1<<20, "invalid dictionary form")
 	}
 	return true
 }

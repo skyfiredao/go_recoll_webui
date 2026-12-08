@@ -12,8 +12,12 @@ package render
 
 import (
 	"bytes"
+	"io"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -35,14 +39,47 @@ type Document struct {
 }
 
 func (d *Document) Summary() string {
-	tokens := html.NewTokenizer(strings.NewReader(d.HTML))
-	var text strings.Builder
+	return summarizeHTML(strings.NewReader(d.HTML))
+}
+
+func summarizeHTML(r io.Reader) string {
+	tokens := html.NewTokenizer(r)
+	var out strings.Builder
+	runeCount := 0
+	pendingSpace := false
 	excluded := ""
+	addText := func(s string) bool {
+		for _, ch := range s {
+			if unicode.IsSpace(ch) {
+				if runeCount > 0 {
+					pendingSpace = true
+				}
+				continue
+			}
+			if pendingSpace {
+				if runeCount >= 100 {
+					return true
+				}
+				out.WriteByte(' ')
+				runeCount++
+				pendingSpace = false
+			}
+			if runeCount >= 100 {
+				return true
+			}
+			out.WriteRune(ch)
+			runeCount++
+			if runeCount >= 100 {
+				return true
+			}
+		}
+		return false
+	}
 	for kind := tokens.Next(); kind != html.ErrorToken; kind = tokens.Next() {
 		switch kind {
 		case html.TextToken:
-			if excluded == "" {
-				text.WriteString(tokens.Token().Data)
+			if excluded == "" && addText(tokens.Token().Data) {
+				return out.String()
 			}
 		case html.StartTagToken, html.EndTagToken, html.SelfClosingTagToken:
 			tag := tokens.Token().Data
@@ -57,16 +94,78 @@ func (d *Document) Summary() string {
 					"fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6",
 					"header", "hgroup", "hr", "li", "main", "nav", "ol", "p", "pre", "section", "summary",
 					"table", "tbody", "td", "tfoot", "th", "thead", "tr", "ul":
-					text.WriteByte(' ')
+					if runeCount > 0 {
+						pendingSpace = true
+					}
 				}
 			}
 		}
 	}
-	characters := []rune(strings.Join(strings.Fields(text.String()), " "))
-	if len(characters) > 100 {
-		characters = characters[:100]
+	return out.String()
+}
+
+func SummarizeFile(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
 	}
-	return string(characters)
+	defer f.Close()
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".html", ".htm":
+		prefix, err := io.ReadAll(io.LimitReader(f, 128<<10))
+		if err != nil {
+			return "", err
+		}
+		r := io.MultiReader(bytes.NewReader(prefix), io.LimitReader(f, 128<<10))
+		for _, marker := range [][]byte{[]byte(`id="rendered-md"`), []byte(`id='rendered-md'`)} {
+			if idx := bytes.Index(prefix, marker); idx >= 0 {
+				if end := bytes.IndexByte(prefix[idx:], '>'); end >= 0 {
+					r = io.MultiReader(bytes.NewReader(prefix[idx+end+1:]), io.LimitReader(f, 128<<10))
+					break
+				}
+			}
+		}
+		return summarizeHTML(r), nil
+	default:
+		prefix, err := io.ReadAll(io.LimitReader(f, 16<<10))
+		if err != nil {
+			return "", err
+		}
+		htmlStr, err := RenderMarkdownFragment(prefix)
+		if err != nil {
+			return "", err
+		}
+		return summarizeHTML(strings.NewReader(htmlStr)), nil
+	}
+}
+
+func ExtractHTMLTitleFromReader(r io.Reader) string {
+	tokens := html.NewTokenizer(io.LimitReader(r, 64<<10))
+	var title strings.Builder
+	inTitle := false
+	for kind := tokens.Next(); kind != html.ErrorToken; kind = tokens.Next() {
+		switch kind {
+		case html.StartTagToken:
+			tag, _ := tokens.TagName()
+			switch string(tag) {
+			case "title":
+				inTitle = true
+			case "body":
+				return strings.TrimSpace(title.String())
+			}
+		case html.EndTagToken:
+			tag, _ := tokens.TagName()
+			switch string(tag) {
+			case "title", "head":
+				return strings.TrimSpace(title.String())
+			}
+		case html.TextToken:
+			if inTitle {
+				title.Write(tokens.Text())
+			}
+		}
+	}
+	return strings.TrimSpace(title.String())
 }
 
 // TOCEntry is one heading in the page table of contents.
@@ -101,27 +200,31 @@ func RenderFile(path string) (*Document, error) {
 	return doc, nil
 }
 
-func renderMarkdown(src []byte, path string) (*Document, error) {
+func RenderMarkdownFragment(src []byte) (string, error) {
 	var buf bytes.Buffer
 	if err := mdRenderer.Render(&buf, src, mdParser.Parse(src)); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
+}
+
+func renderMarkdown(src []byte, path string) (*Document, error) {
+	htmlStr, err := RenderMarkdownFragment(src)
+	if err != nil {
 		return nil, err
 	}
 	return &Document{
 		Title: titleFromFilename(path),
-		HTML:  buf.String(),
+		HTML:  htmlStr,
 	}, nil
 }
 
-// RenderMarkdownString renders a Markdown string (e.g. a Joplin note body) to
-// an HTML fragment with heading anchors and an extracted table of contents.
-// title is used as-is (no filename involved).
 func RenderMarkdownString(src, title string) (*Document, error) {
-	var buf bytes.Buffer
-	data := []byte(src)
-	if err := mdRenderer.Render(&buf, data, mdParser.Parse(data)); err != nil {
+	htmlStr, err := RenderMarkdownFragment([]byte(src))
+	if err != nil {
 		return nil, err
 	}
-	htmlStr, toc := addHeadingAnchors(buf.String())
+	htmlStr, toc := addHeadingAnchors(htmlStr)
 	return &Document{Title: title, HTML: htmlStr, TOC: toc}, nil
 }
 
@@ -135,7 +238,7 @@ func renderJoplinHTML(src []byte, path string) (*Document, error) {
 		return nil, err
 	}
 
-	title := extractTitle(doc)
+	title := ExtractHTMLTitle(doc)
 	if title == "" {
 		title = titleFromFilename(path)
 	}
@@ -154,9 +257,9 @@ func titleFromFilename(path string) string {
 	return strings.TrimSuffix(base, filepath.Ext(base))
 }
 
-func extractTitle(n *html.Node) string {
+func ExtractHTMLTitle(n *html.Node) string {
 	if t := findElement(n, "title"); t != nil {
-		return strings.TrimSpace(textContent(t))
+		return strings.TrimSpace(TextContent(t))
 	}
 	return ""
 }
@@ -197,7 +300,7 @@ func renderChildren(n *html.Node) string {
 	return buf.String()
 }
 
-func textContent(n *html.Node) string {
+func TextContent(n *html.Node) string {
 	var buf bytes.Buffer
 	var walk func(*html.Node)
 	walk = func(node *html.Node) {
@@ -236,7 +339,7 @@ func addHeadingAnchors(fragment string) (string, []TOCEntry) {
 		}
 		id := base
 		for k := 1; used[id]; k++ {
-			id = base + "-" + itoa(k)
+			id = base + "-" + strconv.Itoa(k)
 		}
 		used[id] = true
 		return id
@@ -261,7 +364,7 @@ func addHeadingAnchors(fragment string) (string, []TOCEntry) {
 	walk = func(n *html.Node) {
 		if n.Type == html.ElementNode {
 			if lvl := headingLevel(n.Data); lvl > 0 {
-				text := strings.TrimSpace(textContent(n))
+				text := strings.TrimSpace(TextContent(n))
 				id := existingID(n)
 				if id == "" {
 					id = uniqueID(slugify(text))
@@ -320,16 +423,54 @@ func slugify(s string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
+func RewriteLocalImages(fragment, docRel string) string {
+	nodes, err := html.ParseFragment(strings.NewReader(fragment), &html.Node{
+		Type:     html.ElementNode,
+		Data:     "div",
+		DataAtom: atom.Div,
+	})
+	if err != nil || len(nodes) == 0 {
+		return fragment
 	}
-	var buf [20]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
+	baseDir := path.Dir(filepath.ToSlash(docRel))
+	if baseDir == "." {
+		baseDir = ""
 	}
-	return string(buf[i:])
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode && n.Data == "img" {
+			for i, a := range n.Attr {
+				if a.Key != "src" {
+					continue
+				}
+				raw := strings.TrimSpace(a.Val)
+				if raw == "" || strings.HasPrefix(raw, "//") {
+					continue
+				}
+				u, err := url.Parse(raw)
+				if err != nil || u.Scheme != "" || u.Host != "" || u.Path == "" {
+					continue
+				}
+				var joined string
+				if strings.HasPrefix(u.Path, "/") {
+					joined = strings.TrimPrefix(path.Clean(u.Path), "/")
+				} else {
+					joined = path.Clean(path.Join(baseDir, u.Path))
+				}
+				if joined == "" || joined == "." || joined == ".." || strings.HasPrefix(joined, "../") {
+					continue
+				}
+				n.Attr[i].Val = "/raw?p=" + url.QueryEscape(joined)
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	var buf bytes.Buffer
+	for _, n := range nodes {
+		walk(n)
+		_ = html.Render(&buf, n)
+	}
+	return buf.String()
 }

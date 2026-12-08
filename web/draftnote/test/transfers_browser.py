@@ -13,7 +13,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 ASSETS = Path(__file__).resolve().parents[3] / 'internal/server/assets/draftnote'
 calls = []
 HTML = b'''<!doctype html><meta charset="utf-8">
-<link rel="stylesheet" href="/draftnote/assets/wiki.css">
+<link rel="stylesheet" href="/draftnote/assets/draftnote.css">
 <button disabled data-transfer-kind="publish" data-note-id="n">Publish</button>
 <button disabled data-transfer-kind="copy" data-document-path="docs/original.html">Copy</button>
 <article class="wiki-body"><h1 id="kept">Original heading</h1><p style="color:red"><a href="#kept">Original link</a></p>

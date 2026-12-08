@@ -354,11 +354,11 @@ func TestDraftnoteDirectorySectionsHTTP(t *testing.T) {
 			if n.Data == "details" && uiAttr(n, "data-path") == "draftnote" {
 				roots++
 			}
-			if uiAttr(n, "data-document") == "published/read-only.md" {
+			if n.Data == "details" && uiAttr(n, "data-path") == "published" {
 				formalDocument = true
 				for p := n.Parent; p != nil; p = p.Parent {
 					if uiAttr(p, "data-nav-tree") == "draftnote" {
-						t.Error("formal document is inside Draftnote")
+						t.Error("formal directory is inside Draftnote")
 					}
 				}
 			}

@@ -16,7 +16,8 @@ import (
 	"time"
 	"unicode"
 
-	"golang.org/x/net/html"
+	"go_recoll_webui/internal/browse"
+	"go_recoll_webui/internal/render"
 	_ "modernc.org/sqlite"
 )
 
@@ -122,7 +123,7 @@ func Open(dataDir, docsRoot string) (*Store, error) {
 		err = initializeDatabase(db)
 	}
 	if err == nil {
-		err = s.Refresh(context.Background())
+		err = s.load(context.Background())
 	}
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
@@ -243,7 +244,7 @@ func (s *Store) scan(ctx context.Context) ([]Document, error) {
 		if path == "." {
 			return nil
 		}
-		if strings.HasPrefix(entry.Name(), ".") || strings.HasPrefix(entry.Name(), "_") {
+		if browse.Hidden(entry.Name()) {
 			if entry.IsDir() {
 				return fs.SkipDir
 			}
@@ -252,10 +253,10 @@ func (s *Store) scan(ctx context.Context) ([]Document, error) {
 		if entry.Type()&os.ModeSymlink != 0 || entry.IsDir() {
 			return nil
 		}
-		ext := strings.ToLower(filepath.Ext(path))
-		if ext != ".md" && ext != ".markdown" && ext != ".html" && ext != ".htm" {
+		if !browse.ServedExt(path) {
 			return nil
 		}
+		ext := strings.ToLower(filepath.Ext(path))
 		info, err := entry.Info()
 		if err != nil {
 			return err
@@ -269,15 +270,11 @@ func (s *Store) scan(ctx context.Context) ([]Document, error) {
 		}
 		title := strings.TrimSuffix(entry.Name(), filepath.Ext(path))
 		if ext == ".html" || ext == ".htm" {
-			var node *html.Node
-			node, err = html.Parse(f)
-			if err == nil {
-				if found := htmlTitle(node); found != "" {
-					title = found
-				}
+			if found := render.ExtractHTMLTitleFromReader(f); found != "" {
+				title = found
 			}
 		}
-		if err := errors.Join(err, f.Close()); err != nil {
+		if err := f.Close(); err != nil {
 			return err
 		}
 		docs = append(docs, Document{Path: path, Title: title, Present: true})
@@ -286,27 +283,26 @@ func (s *Store) scan(ctx context.Context) ([]Document, error) {
 	return docs, err
 }
 
-func htmlTitle(n *html.Node) string {
-	if n.Type == html.ElementNode && n.Data == "title" {
-		var b strings.Builder
-		var text func(*html.Node)
-		text = func(n *html.Node) {
-			if n.Type == html.TextNode {
-				b.WriteString(n.Data)
-			}
-			for c := n.FirstChild; c != nil; c = c.NextSibling {
-				text(c)
-			}
-		}
-		text(n)
-		return strings.TrimSpace(b.String())
+func (s *Store) load(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return sql.ErrConnDone
 	}
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if title := htmlTitle(c); title != "" {
-			return title
-		}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
 	}
-	return ""
+	defer tx.Rollback()
+	st, err := readState(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.publish(st)
+	return nil
 }
 
 func (s *Store) Refresh(ctx context.Context) error {
@@ -484,16 +480,18 @@ func matchingKeys(name string) map[string]bool {
 	return keys
 }
 
-func spellingKey(word string) string {
-	return strings.Map(func(r rune) rune {
-		min := r
-		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
-			if next < min {
-				min = next
-			}
+func FoldRune(r rune) rune {
+	min := r
+	for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+		if next < min {
+			min = next
 		}
-		return min
-	}, word)
+	}
+	return min
+}
+
+func spellingKey(word string) string {
+	return strings.Map(FoldRune, word)
 }
 
 func (s *Store) publish(st state) {

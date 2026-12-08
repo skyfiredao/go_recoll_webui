@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"go_recoll_webui/internal/lexicon"
@@ -47,7 +46,7 @@ func New(rules []lexicon.Rule) *Matcher {
 			}
 			n := &m.root
 			for _, r := range spelling {
-				r = fold(r)
+				r = lexicon.FoldRune(r)
 				if n.next == nil {
 					n.next = make(map[rune]*trie)
 				}
@@ -60,16 +59,6 @@ func New(rules []lexicon.Rule) *Matcher {
 		}
 	}
 	return m
-}
-
-func fold(r rune) rune {
-	min := r
-	for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
-		if next < min {
-			min = next
-		}
-	}
-	return min
 }
 
 type point struct {
@@ -153,7 +142,7 @@ func (m *Matcher) find(nodes []*html.Node, currentPath string) []occurrence {
 		end := i
 		var selected compiledRule
 		for j := i; j < len(text); j++ {
-			n = n.next[fold(text[j])]
+			n = n.next[lexicon.FoldRune(text[j])]
 			if n == nil {
 				break
 			}
@@ -188,7 +177,7 @@ func (m *Matcher) find(nodes []*html.Node, currentPath string) []occurrence {
 }
 
 func asciiWord(r rune) bool {
-	r = fold(r)
+	r = lexicon.FoldRune(r)
 	return r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_'
 }
 

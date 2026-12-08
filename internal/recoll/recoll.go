@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -86,6 +87,10 @@ type Client struct {
 // New returns a Client using recollq from PATH and the default config dir.
 func New() *Client { return &Client{Bin: "recollq"} }
 
+func utf8Env() []string {
+	return append(os.Environ(), "LANG=C.UTF-8", "LC_ALL=C.UTF-8")
+}
+
 // buildQueryString folds dir/date filters into the recoll query language,
 // matching the webui.py query_to_recoll_string behavior.
 func buildQueryString(query string, opt Options) string {
@@ -142,6 +147,7 @@ func (c *Client) count(ctx context.Context, query string, opt Options) (int, err
 	args = append(args, buildQueryString(query, opt))
 
 	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Env = utf8Env()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -191,6 +197,7 @@ func (c *Client) search(ctx context.Context, query string, opt Options) (*Search
 	args = append(args, buildQueryString(query, opt))
 
 	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Env = utf8Env()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

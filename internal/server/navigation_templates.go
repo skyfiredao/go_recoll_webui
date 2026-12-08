@@ -15,7 +15,7 @@ const navigationTemplates = `
   var serial = 0;
   var restoring = false;
   function supported(url){
-    return url.origin === location.origin && (url.pathname === '/' || url.pathname === '/view' || /^\/draftnote(?:\/(?:note|edit|history|compare))?$/.test(url.pathname));
+    return url.origin === location.origin && (url.pathname === '/' || url.pathname === '/view' || url.pathname === '/search' || /^\/draftnote(?:\/(?:note|edit|history|compare))?$/.test(url.pathname));
   }
   function handles(anchor){
     if (!anchor || !anchor.closest('.workspace') || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return false;
@@ -71,7 +71,7 @@ const navigationTemplates = `
     var main = layout.querySelector(':scope > .main');
     main.setAttribute('aria-busy','true');
     try {
-      var response = await fetch(url.href, {credentials:'same-origin', signal:controller.signal});
+      var response = await fetch(url.href, {credentials:'same-origin', headers:{'X-Wiki-Fragment':'1'}, signal:controller.signal});
       if (!response.ok || new URL(response.url).origin !== location.origin) throw new Error('Article request failed');
       var text = await response.text();
       if (mine !== serial) return;
@@ -99,10 +99,11 @@ const navigationTemplates = `
       }
       rendered = new URL(url.href);
       window.dispatchEvent(new CustomEvent('wiki:navigated', {detail:{selection:entry ? entry.selection : preferred, draftnoteTree:page.querySelector('body > .workspace > .layout > .sidebar > .sidebar-content > [data-nav-tree="draftnote"]')}}));
+      {{if draftnoteAssetsEnabled}}
       if (imported.querySelector('[data-readonly-render], [data-transfer-kind="copy"]')) {
-        if (!document.querySelector('link[href="/draftnote/assets/wiki.css"]')) {
+        if (!document.querySelector('link[href="/draftnote/assets/draftnote.css"]')) {
           var wikiCSS = document.createElement('link');
-          wikiCSS.rel='stylesheet';wikiCSS.href='/draftnote/assets/wiki.css';document.head.appendChild(wikiCSS);
+          wikiCSS.rel='stylesheet';wikiCSS.href='/draftnote/assets/draftnote.css';document.head.appendChild(wikiCSS);
         }
         try {
           await import('/draftnote/assets/wiki.js');
@@ -126,6 +127,7 @@ const navigationTemplates = `
           else showError();
         }
       }
+      {{end}}
       if (mine !== serial) return;
       if (entry) window.scrollTo(0, entry.scroll || 0);
       else if (url.hash) {
@@ -146,6 +148,20 @@ const navigationTemplates = `
     if (!handles(anchor)) return;
     event.preventDefault();
     void navigate(new URL(anchor.href,location.href), null, selection(anchor));
+  });
+  document.addEventListener('submit', function(event){
+    if (event.defaultPrevented) return;
+    var form = event.target.closest('form#wiki-search');
+    if (!form || (form.method || 'get').toLowerCase() !== 'get') return;
+    var url = new URL(form.action || location.href, location.href);
+    if (!supported(url)) return;
+    var params = new URLSearchParams();
+    new FormData(form).forEach(function(value, key){
+      if (typeof value === 'string') params.append(key, value);
+    });
+    url.search = params.toString();
+    event.preventDefault();
+    void navigate(url, null, null);
   });
   window.addEventListener('popstate', function(event){
     if (restoring) { restoring = false; return; }

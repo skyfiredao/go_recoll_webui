@@ -49,16 +49,23 @@ export function createRenderer(window, { renderDiagram = localMermaid } = {}) {
       ids.push(heading.id);
       headingIDs.set(key, ids);
     }
-    const language = filetype === 'json' ? 'json' : ['sh', 'shell'].includes(filetype) ? 'bash' : '';
-    const html = language ? `<pre class="draftnote-code"><code>${Prism.highlight(source, Prism.languages[language], language)}</code></pre>` : marked.parse(source);
-    target.innerHTML = purify.sanitize(html, {
-      FORBID_TAGS: ['style', 'iframe', 'object', 'embed', 'form', 'input', 'textarea', 'button', 'img', 'svg', 'math'],
-      FORBID_ATTR: ['style'],
-    });
-    for (const heading of target.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
-      const key = `${heading.tagName}:${heading.textContent.trim().replace(/\s+/g, ' ')}`;
-      const id = headingIDs.get(key)?.shift();
-      if (id) heading.id = id;
+    if (filetype === 'mermaid') {
+      const pre = window.document.createElement('pre');
+      pre.dataset.draftnoteDiagram = '';
+      pre.textContent = source;
+      target.replaceChildren(pre);
+    } else {
+      const language = filetype === 'json' ? 'json' : ['sh', 'shell'].includes(filetype) ? 'bash' : '';
+      const html = language ? `<pre class="draftnote-code"><code>${Prism.highlight(source, Prism.languages[language], language)}</code></pre>` : marked.parse(source);
+      target.innerHTML = purify.sanitize(html, {
+        FORBID_TAGS: ['style', 'iframe', 'object', 'embed', 'form', 'input', 'textarea', 'button', 'img', 'svg', 'math'],
+        FORBID_ATTR: ['style'],
+      });
+      for (const heading of target.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+        const key = `${heading.tagName}:${heading.textContent.trim().replace(/\s+/g, ' ')}`;
+        const id = headingIDs.get(key)?.shift();
+        if (id) heading.id = id;
+      }
     }
     for (const pre of target.querySelectorAll('pre[data-draftnote-diagram]')) {
       const source = pre.textContent;

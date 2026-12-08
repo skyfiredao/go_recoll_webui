@@ -1,6 +1,7 @@
-/go_recoll_webui
+go_recoll_webui
+out
 *.test
-/data/
+data
 /web/draftnote/node_modules/
 /internal/server/assets/draftnote/*
 !/internal/server/assets/draftnote/.keep

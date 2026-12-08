@@ -82,8 +82,6 @@ var sortOptions = []sortOption{
 type Server struct {
 	lexicon        *lexicon.Store
 	lexiconError   string
-	lexiconCancel  context.CancelFunc
-	lexiconDone    chan struct{}
 	linkMu         sync.Mutex
 	linkVersion    uint64
 	linkMatcher    *wikilink.Matcher
@@ -163,8 +161,6 @@ func New(cfg Config) (*Server, error) {
 				if pathErr != nil {
 					log.Printf("Dictionary initialization failed: %v", pathErr)
 					s.lexiconError = "词典初始化失败，请检查数据目录权限及 wiki.db。正式文档仍可阅读。"
-				} else {
-					s.startCatalogRefresh()
 				}
 			}
 			s.draftnote, err = draftnote.New(dataRoot)
@@ -200,8 +196,9 @@ func New(cfg Config) (*Server, error) {
 		s.commonPrefix = commonPathPrefix([]string{s.topDir})
 	}
 	s.tmpl = template.Must(template.New("").Option("missingkey=error").Funcs(template.FuncMap{
-		"settingsEnabled":     func() bool { return !s.noSettings },
-		"draftnoteConfigured": func() bool { return s.draftnoteSettings().RepoURL != "" },
+		"settingsEnabled":        func() bool { return !s.noSettings },
+		"draftnoteConfigured":    func() bool { return s.draftnoteSettings().RepoURL != "" },
+		"draftnoteAssetsEnabled": draftnoteAssetsEnabled,
 		"formalTree":          s.tree,
 		"add":                 func(a, b int) int { return a + b },
 		"sub":                 func(a, b int) int { return a - b },
@@ -234,7 +231,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/view", s.handleView)
 	mux.HandleFunc("/preview", s.handlePreview)
 	mux.HandleFunc("/download", s.handleDownload)
+	mux.HandleFunc("/raw", s.handleRaw)
 	mux.HandleFunc("/documents/navigation", s.handleDocumentNavigation)
+	mux.HandleFunc("/documents/children", s.handleDocumentChildren)
 	mux.HandleFunc("/csv", s.handleCSV)
 	mux.HandleFunc("/json", s.handleJSON)
 	mux.HandleFunc("/settings", s.handleSettings)
@@ -280,11 +279,19 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
+	s.renderIndexDir(w, r, "")
+}
+
+func (s *Server) renderIndexDir(w http.ResponseWriter, r *http.Request, activeDir string) {
 	cfg := s.settingsFromRequest(r)
+	var tree *browse.Node
+	if r.Header.Get("X-Wiki-Fragment") != "1" {
+		tree = s.treeFor(activeDir)
+	}
 	s.execTmpl(w, "index", map[string]any{
 		"Dirs":       s.dirOptions(cfg.DirDepth),
 		"Sorts":      sortOptions,
-		"Tree":       s.tree(),
+		"Tree":       tree,
 		"NoSettings": s.noSettings,
 		"Joplin":     s.cfg.Joplin != nil,
 	})
@@ -298,7 +305,7 @@ func (s *Server) handleBrowse(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid directory", http.StatusBadRequest)
 		return
 	}
-	s.renderIndex(w, r)
+	s.renderIndexDir(w, r, rel)
 }
 
 // queryParams collects the search parameters from the request.
@@ -437,8 +444,12 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		total = cfg.MaxResults
 	}
 	pages := (total + perPage - 1) / perPage
+	var tree *browse.Node
+	if r.Header.Get("X-Wiki-Fragment") != "1" {
+		tree = s.tree()
+	}
 	view := searchView{
-		Tree:       s.tree(),
+		Tree:       tree,
 		Query:      p.Q,
 		Dir:        p.Dir,
 		After:      p.After,
@@ -532,8 +543,8 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		ext := strings.ToLower(filepath.Ext(rel))
 		if res.Ipath == "" && (strings.HasPrefix(res.Mtype, "text/") || ext == ".md" || ext == ".markdown" || ext == ".html" || ext == ".htm") {
 			if full, ok := s.resolve(rel); ok {
-				if doc, err := render.RenderFile(full); err == nil {
-					summary = doc.Summary()
+				if sum, err := render.SummarizeFile(full); err == nil {
+					summary = sum
 				}
 			}
 		}
@@ -569,7 +580,9 @@ func (s *Server) handleView(w http.ResponseWriter, r *http.Request) {
 		s.clientError(w, r, "render failed", http.StatusInternalServerError, err)
 		return
 	}
-	doc.HTML, err = s.linkHTML(doc.HTML, s.relPath(full), false)
+	docRel := s.relPath(full)
+	doc.HTML = render.RewriteLocalImages(doc.HTML, docRel)
+	doc.HTML, err = s.linkHTML(doc.HTML, docRel, false)
 	if err != nil {
 		s.clientError(w, r, "link rendering failed", http.StatusInternalServerError, err)
 		return
@@ -579,6 +592,10 @@ func (s *Server) handleView(w http.ResponseWriter, r *http.Request) {
 	if i := strings.LastIndex(rel, "/"); i >= 0 {
 		parent = rel[:i]
 	}
+	var tree *browse.Node
+	if r.Header.Get("X-Wiki-Fragment") != "1" {
+		tree = s.treeFor(parent)
+	}
 	s.execTmpl(w, "view", map[string]any{
 		"DocumentPath": s.relPath(full),
 		"CanDelete":    s.transfers != nil && !s.noSettings,
@@ -586,7 +603,8 @@ func (s *Server) handleView(w http.ResponseWriter, r *http.Request) {
 		"Title":        doc.Title,
 		"Body":         template.HTML(doc.HTML), //nolint:gosec // rendered from trusted local wiki files
 		"TOC":          doc.TOC,
-		"Tree":         s.tree(),
+		"FontSize":     s.settingsFromRequest(r).FontSize,
+		"Tree":         tree,
 		"Parent":       parent,
 		"Breadcrumbs":  browse.Breadcrumbs(parent),
 	})
@@ -606,7 +624,9 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		s.clientError(w, r, "read failed", http.StatusInternalServerError, err)
 		return
 	}
-	linked, err := s.linkHTML(doc.HTML, s.relPath(full), true)
+	docRel := s.relPath(full)
+	doc.HTML = render.RewriteLocalImages(doc.HTML, docRel)
+	linked, err := s.linkHTML(doc.HTML, docRel, true)
 	if err != nil {
 		s.clientError(w, r, "link rendering failed", http.StatusInternalServerError, err)
 		return
@@ -623,6 +643,7 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		"HitCount": res.HitCount,
 		"Body":     template.HTML(res.HTML), //nolint:gosec // document HTML with escaped text-node highlights
 		"TOC":      doc.TOC,
+		"FontSize": s.settingsFromRequest(r).FontSize,
 		"Tree":     s.tree(),
 		"JNoteID":  "",
 	})
@@ -662,9 +683,10 @@ func (s *Server) handleJNote(w http.ResponseWriter, r *http.Request) {
 		crumbs = append(crumbs, map[string]string{"Name": f.Title, "ID": f.ID})
 	}
 	s.execTmpl(w, "jnote", map[string]any{
-		"Title":  doc.Title,
-		"Body":   template.HTML(doc.HTML), //nolint:gosec // rendered from trusted note body
-		"TOC":    doc.TOC,
+		"Title":    doc.Title,
+		"Body":     template.HTML(doc.HTML), //nolint:gosec // rendered from trusted note body
+		"TOC":      doc.TOC,
+		"FontSize": s.settingsFromRequest(r).FontSize,
 		"Author": note.Author,
 		"Crumbs": crumbs,
 		"Tree":   s.joplinTree(),
@@ -702,6 +724,7 @@ func (s *Server) handleJPreview(w http.ResponseWriter, r *http.Request) {
 		"Body":     template.HTML(res.HTML), //nolint:gosec // document HTML with escaped text-node highlights
 		"JNoteID":  id,
 		"TOC":      doc.TOC,
+		"FontSize": s.settingsFromRequest(r).FontSize,
 		"Tree":     s.joplinTree(),
 	})
 }
@@ -811,6 +834,34 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	name := filepath.Base(full)
 	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+urlPathEscape(name))
 	http.ServeContent(w, r, name, info.ModTime(), f)
+}
+
+func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	rel := r.URL.Query().Get("p")
+	full, ok := s.resolve(rel)
+	if !ok {
+		http.Error(w, "invalid path", http.StatusBadRequest)
+		return
+	}
+	f, err := os.Open(full)
+	if err != nil {
+		s.clientError(w, r, "open failed", http.StatusInternalServerError, err)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		s.clientError(w, r, "stat failed", http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	http.ServeContent(w, r, filepath.Base(full), info.ModTime(), f)
 }
 
 // runExport executes a query with no paging (all results) for CSV/JSON export.
@@ -1016,9 +1067,8 @@ func (s *Server) handleSet(w http.ResponseWriter, r *http.Request) {
 	}
 	set("perpage")
 	set("maxresults")
-	set("context")
-	set("maxchars")
 	set("dirdepth")
+	set("fontsize")
 	set("sort")
 	set("timefmt")
 	set("csvfields")
@@ -1112,7 +1162,11 @@ func (s *Server) contained(full string) bool {
 // tree returns the wiki directory tree (nil on error). It is read fresh each
 // request so it always reflects the current file system.
 func (s *Server) tree() *browse.Node {
-	n, err := browse.Tree(s.topDir)
+	return s.treeFor("")
+}
+
+func (s *Server) treeFor(activeDir string) *browse.Node {
+	n, err := browse.ShallowTree(s.topDir, activeDir)
 	if err != nil {
 		return nil
 	}
@@ -1167,6 +1221,9 @@ func (s *Server) dirOptions(maxDepth int) []dirOption {
 			return fs.SkipDir
 		}
 		opts = append(opts, dirOption{Value: rel, Label: base, Depth: depth - 1})
+		if depth == maxDepth {
+			return fs.SkipDir
+		}
 		return nil
 	})
 	sort.Slice(opts, func(i, j int) bool { return opts[i].Value < opts[j].Value })

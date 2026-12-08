@@ -18,8 +18,7 @@ import (
 	"strings"
 )
 
-// servedExt reports whether a file should appear in the wiki (md/html only).
-func servedExt(name string) bool {
+func ServedExt(name string) bool {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".md", ".markdown", ".html", ".htm":
 		return true
@@ -27,9 +26,7 @@ func servedExt(name string) bool {
 	return false
 }
 
-// hidden reports whether an entry should be skipped (dotfiles and names
-// starting with "_", matching common markdown-server conventions).
-func hidden(name string) bool {
+func Hidden(name string) bool {
 	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
 }
 
@@ -38,6 +35,7 @@ type Node struct {
 	Name     string // display name (base name)
 	RelPath  string // path relative to the wiki root, using "/" separators
 	IsDir    bool
+	Loaded   bool
 	Children []*Node // populated for directories
 }
 
@@ -55,80 +53,18 @@ func Tree(root string) (*Node, error) {
 	return n, nil
 }
 
-func buildNode(root, rel string, isRoot bool) (*Node, error) {
+func readEntries(root, rel string) (dirs, files []Entry, err error) {
 	full := root
 	if rel != "" {
 		full = filepath.Join(root, filepath.FromSlash(rel))
 	}
 	entries, err := os.ReadDir(full)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-
-	node := &Node{
-		Name:    path.Base(rel),
-		RelPath: rel,
-		IsDir:   true,
-	}
-	if isRoot {
-		node.Name = ""
-	}
-
-	var dirs, files []*Node
 	for _, e := range entries {
 		name := e.Name()
-		if hidden(name) {
-			continue
-		}
-		childRel := name
-		if rel != "" {
-			childRel = rel + "/" + name
-		}
-		if e.IsDir() {
-			child, err := buildNode(root, childRel, false)
-			if err != nil {
-				continue
-			}
-			// Prune empty directories (no served descendants).
-			if child != nil && len(child.Children) > 0 {
-				dirs = append(dirs, child)
-			}
-			continue
-		}
-		if servedExt(name) {
-			files = append(files, &Node{Name: name, RelPath: childRel, IsDir: false})
-		}
-	}
-
-	sort.Slice(dirs, func(i, j int) bool { return dirs[i].Name < dirs[j].Name })
-	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
-	node.Children = append(dirs, files...)
-	return node, nil
-}
-
-// Entry is one row in a directory listing.
-type Entry struct {
-	Name    string
-	RelPath string
-	IsDir   bool
-}
-
-// List returns the immediate children of the directory at rel (relative to
-// root). rel "" lists the root. Hidden entries and non-served files are
-// skipped; directories are listed regardless of depth.
-func List(root, rel string) ([]Entry, error) {
-	full := root
-	if rel != "" {
-		full = filepath.Join(root, filepath.FromSlash(rel))
-	}
-	entries, err := os.ReadDir(full)
-	if err != nil {
-		return nil, err
-	}
-	var dirs, files []Entry
-	for _, e := range entries {
-		name := e.Name()
-		if hidden(name) {
+		if Hidden(name) {
 			continue
 		}
 		childRel := name
@@ -139,13 +75,117 @@ func List(root, rel string) ([]Entry, error) {
 			dirs = append(dirs, Entry{Name: name, RelPath: childRel, IsDir: true})
 			continue
 		}
-		if servedExt(name) {
+		if ServedExt(name) {
 			files = append(files, Entry{Name: name, RelPath: childRel, IsDir: false})
 		}
 	}
 	sort.Slice(dirs, func(i, j int) bool { return dirs[i].Name < dirs[j].Name })
 	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
+	return dirs, files, nil
+}
+
+func buildNode(root, rel string, isRoot bool) (*Node, error) {
+	dirEntries, fileEntries, err := readEntries(root, rel)
+	if err != nil {
+		return nil, err
+	}
+
+	node := &Node{
+		Name:    path.Base(rel),
+		RelPath: rel,
+		IsDir:   true,
+		Loaded:  true,
+	}
+	if isRoot {
+		node.Name = ""
+	}
+
+	for _, d := range dirEntries {
+		child, err := buildNode(root, d.RelPath, false)
+		if err != nil {
+			continue
+		}
+		if child != nil && len(child.Children) > 0 {
+			node.Children = append(node.Children, child)
+		}
+	}
+	for _, f := range fileEntries {
+		node.Children = append(node.Children, &Node{Name: f.Name, RelPath: f.RelPath, IsDir: false})
+	}
+	return node, nil
+}
+
+type Entry struct {
+	Name    string
+	RelPath string
+	IsDir   bool
+}
+
+func List(root, rel string) ([]Entry, error) {
+	dirs, files, err := readEntries(root, rel)
+	if err != nil {
+		return nil, err
+	}
 	return append(dirs, files...), nil
+}
+
+func Children(root, rel string) (*Node, error) {
+	dirs, files, err := readEntries(root, rel)
+	if err != nil {
+		return nil, err
+	}
+	node := &Node{Name: path.Base(rel), RelPath: rel, IsDir: true, Loaded: true}
+	if rel == "" {
+		node.Name = ""
+	}
+	for _, d := range dirs {
+		node.Children = append(node.Children, &Node{Name: d.Name, RelPath: d.RelPath, IsDir: true})
+	}
+	for _, f := range files {
+		node.Children = append(node.Children, &Node{Name: f.Name, RelPath: f.RelPath, IsDir: false})
+	}
+	return node, nil
+}
+
+func ShallowTree(root, activeDir string) (*Node, error) {
+	top, err := Children(root, "")
+	if err != nil {
+		return nil, err
+	}
+	activeDir = strings.Trim(filepath.ToSlash(activeDir), "/")
+	if activeDir == "" || activeDir == "." {
+		return top, nil
+	}
+	cur := top
+	acc := ""
+	for _, seg := range strings.Split(activeDir, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			break
+		}
+		if acc == "" {
+			acc = seg
+		} else {
+			acc = acc + "/" + seg
+		}
+		var next *Node
+		for _, c := range cur.Children {
+			if c.IsDir && c.RelPath == acc {
+				next = c
+				break
+			}
+		}
+		if next == nil {
+			break
+		}
+		expanded, err := Children(root, acc)
+		if err != nil {
+			break
+		}
+		next.Children = expanded.Children
+		next.Loaded = true
+		cur = next
+	}
+	return top, nil
 }
 
 // Breadcrumb is one segment of a path breadcrumb trail.

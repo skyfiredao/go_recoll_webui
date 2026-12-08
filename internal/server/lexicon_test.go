@@ -76,6 +76,7 @@ func TestLexiconHTTPWorkflow(t *testing.T) {
 		return response.Header.Get("Location")
 	}
 	get("/dictionary")
+	post("/dictionary/refresh", url.Values{}, app.URL, 303)
 	if body := get("/view?p=reader.html"); strings.Contains(body, `data-term-id=`) {
 		t.Fatal("document scan must not create dictionary words")
 	}
@@ -142,7 +143,7 @@ func TestLexiconHTTPWorkflow(t *testing.T) {
 	}
 }
 
-func TestLexiconAutomaticallyRefreshesPublishedCatalog(t *testing.T) {
+func TestLexiconRefreshesOnlyOnManualRefresh(t *testing.T) {
 	data := t.TempDir()
 	docs := filepath.Join(data, "documents")
 	if err := os.Mkdir(docs, 0700); err != nil {
@@ -171,21 +172,30 @@ func TestLexiconAutomaticallyRefreshesPublishedCatalog(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(docs, "后增词.md"), []byte("# 文档"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		w = httptest.NewRecorder()
-		s.Routes().ServeHTTP(w, httptest.NewRequest("GET", "/links/targets?id="+location.Query().Get("id"), nil))
-		var result struct{ Targets []struct{ Path string } }
-		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil {
-			t.Fatal(w.Code, w.Body.String())
-		}
-		if len(result.Targets) == 1 && result.Targets[0].Path == "后增词.md" {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("automatic catalog refresh did not discover the new document")
-		}
-		time.Sleep(10 * time.Millisecond)
+	time.Sleep(60 * time.Millisecond)
+	w = httptest.NewRecorder()
+	s.Routes().ServeHTTP(w, httptest.NewRequest("GET", "/links/targets?id="+location.Query().Get("id"), nil))
+	var result struct{ Targets []struct{ Path string } }
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if len(result.Targets) != 0 {
+		t.Fatalf("catalog should not auto-scan without manual refresh: %+v", result.Targets)
+	}
+	refreshReq := httptest.NewRequest("POST", "/dictionary/refresh", nil)
+	w = httptest.NewRecorder()
+	s.Routes().ServeHTTP(w, refreshReq)
+	if w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	s.Routes().ServeHTTP(w, httptest.NewRequest("GET", "/links/targets?id="+location.Query().Get("id"), nil))
+	result.Targets = nil
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if len(result.Targets) != 1 || result.Targets[0].Path != "后增词.md" {
+		t.Fatalf("manual refresh did not discover the new document: %+v", result.Targets)
 	}
 }
 

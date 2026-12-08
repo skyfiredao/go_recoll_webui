@@ -11,6 +11,12 @@ import (
 //go:embed all:assets/draftnote
 var draftnoteAssetFiles embed.FS
 
+func draftnoteAssetsEnabled() bool {
+	_, errDraft := fs.Stat(draftnoteAssetFiles, "assets/draftnote/draftnote.js")
+	_, errWiki := fs.Stat(draftnoteAssetFiles, "assets/draftnote/wiki.js")
+	return errDraft == nil && errWiki == nil
+}
+
 func draftnoteAssets() http.Handler {
 	assets, err := fs.Sub(draftnoteAssetFiles, "assets/draftnote")
 	if err != nil {

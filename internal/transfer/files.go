@@ -81,7 +81,7 @@ func fileVersion(info os.FileInfo) (string, error) {
 	return fmt.Sprintf("%d:%d:%d:%d", stat.Dev, stat.Ino, info.Size(), info.ModTime().UnixNano()), nil
 }
 
-func readVersionAt(r *os.Root, name string) ([]byte, bool, string, error) {
+func openRegularVersioned(r *os.Root, name string) (*os.File, bool, string, error) {
 	info, err := r.Lstat(name)
 	if os.IsNotExist(err) {
 		return nil, false, "", nil
@@ -96,18 +96,44 @@ func readVersionAt(r *os.Root, name string) ([]byte, bool, string, error) {
 	if err != nil {
 		return nil, false, "", err
 	}
-	defer f.Close()
 	info, err = f.Stat()
 	if err != nil {
+		f.Close()
 		return nil, false, "", err
 	}
 	if !info.Mode().IsRegular() {
+		f.Close()
 		return nil, false, "", ErrInvalid
 	}
 	version, err := fileVersion(info)
 	if err != nil {
+		f.Close()
 		return nil, false, "", err
 	}
+	return f, true, version, nil
+}
+
+func verifyFileVersion(f *os.File, version string) error {
+	after, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	afterVersion, err := fileVersion(after)
+	if err != nil {
+		return err
+	}
+	if afterVersion != version {
+		return fmt.Errorf("%w: document changed while reading", ErrConflict)
+	}
+	return nil
+}
+
+func readVersionAt(r *os.Root, name string) ([]byte, bool, string, error) {
+	f, exists, version, err := openRegularVersioned(r, name)
+	if err != nil || !exists {
+		return nil, exists, "", err
+	}
+	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxDocumentBytes+1))
 	if err != nil {
 		return nil, false, "", err
@@ -115,16 +141,8 @@ func readVersionAt(r *os.Root, name string) ([]byte, bool, string, error) {
 	if len(data) > maxDocumentBytes {
 		return nil, false, "", fmt.Errorf("%w: document exceeds size limit", ErrInvalid)
 	}
-	after, err := f.Stat()
-	if err != nil {
+	if err := verifyFileVersion(f, version); err != nil {
 		return nil, false, "", err
-	}
-	afterVersion, err := fileVersion(after)
-	if err != nil {
-		return nil, false, "", err
-	}
-	if afterVersion != version {
-		return nil, false, "", fmt.Errorf("%w: document changed while reading", ErrConflict)
 	}
 	return data, true, version, nil
 }

@@ -13,6 +13,7 @@ import (
 	"html"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -87,7 +88,7 @@ func highlight(text string, terms []string, first int) Result {
 		}
 		b.WriteString(html.EscapeString(text[last:s.start]))
 		b.WriteString(`<mark data-idx="`)
-		b.WriteString(itoa(first + idx))
+		b.WriteString(strconv.Itoa(first + idx))
 		b.WriteString(`">`)
 		b.WriteString(html.EscapeString(text[s.start:s.end]))
 		b.WriteString(`</mark>`)
@@ -179,20 +180,6 @@ func foldWithOffsets(text string) (string, []int) {
 		}
 		b.Write(buf[:n])
 	}
-	origOffset = append(origOffset, len(text)) // sentinel: folded-end -> original-end
+	origOffset = append(origOffset, len(text))
 	return b.String(), origOffset
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var buf [20]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(buf[i:])
 }

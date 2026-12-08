@@ -41,17 +41,12 @@ func (s *Server) handleDraftnoteEdit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid note ID", http.StatusBadRequest)
 		return
 	}
-	note, err := s.draftnote.Note(r.Context(), id, "")
-	if err != nil {
-		http.Error(w, "note unavailable for editing", http.StatusBadRequest)
-		return
-	}
-	if note.Trashed {
-		http.Error(w, "trashed note is read-only", http.StatusForbidden)
-		return
-	}
 	state, err := s.draftnote.Edit(r.Context(), id)
 	if err != nil {
+		if state.Note.Trashed {
+			http.Error(w, "trashed note is read-only", http.StatusForbidden)
+			return
+		}
 		http.Error(w, "note unavailable for editing", http.StatusBadRequest)
 		return
 	}
@@ -119,16 +114,13 @@ func (s *Server) handleDraftnoteTags(w http.ResponseWriter, r *http.Request) {
 		draftnoteJSON(w, http.StatusBadRequest, map[string]any{"error": "笔记 ID、版本或标签无效，标签请求不能包含正文。"})
 		return
 	}
-	state, err := s.draftnote.Edit(r.Context(), id)
-	if err == nil && state.Base != base {
-		err = draftnote.ErrConflict
-	}
-	if err == nil {
-		state, err = s.draftnote.Update(r.Context(), draftnote.EditRequest{ID: id, Base: base, Tags: draftnoteFormTags(r.PostForm.Get("tags")), TagsOnly: true})
-	}
+	state, err := s.draftnote.Update(r.Context(), draftnote.EditRequest{ID: id, Base: base, Tags: draftnoteFormTags(r.PostForm.Get("tags")), TagsOnly: true})
 	if err != nil {
 		status, message := http.StatusBadGateway, "标签保存结果待确认，请刷新后重试。"
+		var conflict *draftnote.ConflictError
 		switch {
+		case errors.As(err, &conflict) && conflict.Remote.Note.Trashed:
+			status, message = http.StatusForbidden, "此笔记只读，不能修改标签。"
 		case errors.Is(err, draftnote.ErrConflict):
 			status, message = http.StatusConflict, "笔记来源或版本已变化，请刷新后重试。"
 		case errors.Is(err, draftnote.ErrInvalid):

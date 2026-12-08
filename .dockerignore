@@ -1,4 +1,5 @@
 *
+!entrypoint.sh
 !go.mod
 !go.sum
 !cmd/
@@ -7,6 +8,7 @@
 !internal/**
 !scripts/
 !scripts/docker-entrypoint.py
+!scripts/recoll-index.py
 !web/
 !web/draftnote/
 !web/draftnote/**

@@ -305,14 +305,9 @@ func (m *Manager) Update(ctx context.Context, req EditRequest) (EditState, error
 		if err != nil {
 			return EditState{}, err
 		}
-		ids, err := m.ids(ctx, commit)
-		if err != nil {
+		if err := m.publishSnapshot(ctx, commit); err != nil {
 			return EditState{}, err
 		}
-		if _, err := m.git(ctx, nil, "update-ref", "refs/draftnote/snapshot", commit); err != nil {
-			return EditState{}, err
-		}
-		m.commit, m.count, m.status, m.lastError = commit, len(ids), "ready", ""
 		return state, nil
 	}
 	return EditState{}, errors.New("remote branch kept changing; retry the save")

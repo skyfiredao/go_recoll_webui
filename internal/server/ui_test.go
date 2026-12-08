@@ -229,7 +229,7 @@ func TestUISettingsGroupedForm(t *testing.T) {
 	if ids["lexicon-config"] || anchors["#lexicon-config"] {
 		t.Error("keyword dictionary must not be a settings section")
 	}
-	for _, name := range []string{"perpage", "maxresults", "context", "maxchars", "dirdepth", "sort", "desc", "title_link", "nostem", "collapse", "timefmt", "csvfields", "mount_" + url.QueryEscape(root)} {
+	for _, name := range []string{"perpage", "maxresults", "dirdepth", "sort", "desc", "title_link", "nostem", "collapse", "timefmt", "csvfields", "mount_" + url.QueryEscape(root)} {
 		if !fields[name] || !labels[name] {
 			t.Errorf("saved setting or associated label missing: %s", name)
 		}
@@ -344,5 +344,122 @@ func TestUIDirectoryNavigationDoesNotDisplayDirectoryPages(t *testing.T) {
 				t.Error("parent navigation must target the sidebar directory")
 			}
 		})
+	}
+}
+
+func TestSidebarToggleInHeaderAndNoCollapsedStrip(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "note.md"), []byte("# Hi"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(Config{TopDir: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	s.Routes().ServeHTTP(w, httptest.NewRequest("GET", "/view?p=note.md", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /view = %d", w.Code)
+	}
+	body := w.Body.String()
+	inHeader := false
+	inSidebar := false
+	for _, node := range uiElements(t, s.Routes(), "/view?p=note.md") {
+		if node.Data == "button" && uiAttr(node, "class") == "sidebar-toggle" {
+			for p := node.Parent; p != nil; p = p.Parent {
+				cls := uiAttr(p, "class")
+				if cls == "site-header" {
+					inHeader = true
+				}
+				if cls == "sidebar" {
+					inSidebar = true
+				}
+			}
+		}
+	}
+	if !inHeader {
+		t.Error("sidebar toggle button must be inside site-header")
+	}
+	if inSidebar {
+		t.Error("sidebar toggle button must not remain inside sidebar")
+	}
+	if strings.Contains(body, "grid-template-columns:36px") {
+		t.Error("collapsed sidebar must not reserve a 36px left strip")
+	}
+	if !strings.Contains(body, "html.sidebar-collapsed .layout>.sidebar{display:none}") {
+		t.Error("collapsed sidebar must be hidden with display:none before first paint")
+	}
+}
+
+func TestContentFontSizeSettingAndPreviewDefault(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "note.md"), []byte("# Hi\n\nhello world"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(Config{TopDir: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := s.Routes()
+
+	wSettings := httptest.NewRecorder()
+	routes.ServeHTTP(wSettings, httptest.NewRequest("GET", "/settings", nil))
+	if !strings.Contains(wSettings.Body.String(), `name="fontsize"`) {
+		t.Error("settings page missing fontsize input")
+	}
+
+	wPreviewDefault := httptest.NewRecorder()
+	routes.ServeHTTP(wPreviewDefault, httptest.NewRequest("GET", "/preview?p=note.md&q=hello", nil))
+	if !strings.Contains(wPreviewDefault.Body.String(), ".preview-body{font-size:18px}") {
+		t.Error("default preview body font size should be 18px")
+	}
+
+	for _, target := range []string{"/view?p=note.md", "/preview?p=note.md&q=hello"} {
+		req := httptest.NewRequest("GET", target, nil)
+		req.AddCookie(&http.Cookie{Name: "fontsize", Value: "20"})
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, req)
+		body := w.Body.String()
+		if !strings.Contains(body, `style="font-size:20px"`) {
+			t.Errorf("GET %s with fontsize=20 missing inline font-size:20px", target)
+		}
+		if strings.Contains(body, "ZgotmplZ") {
+			t.Errorf("GET %s produced ZgotmplZ", target)
+		}
+	}
+
+	reqClamp := httptest.NewRequest("GET", "/", nil)
+	reqClamp.AddCookie(&http.Cookie{Name: "fontsize", Value: "99"})
+	if got := s.settingsFromRequest(reqClamp).FontSize; got != maxFontSize {
+		t.Errorf("clamped FontSize = %d, want %d", got, maxFontSize)
+	}
+}
+
+func TestSearchResultsLayoutAndPaginationFold(t *testing.T) {
+	s, err := New(Config{TopDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w1 := httptest.NewRecorder()
+	s.execTmpl(w1, "results", searchView{Query: "桂枝", Page: 1, Pages: 2, Total: 30, PerPage: 25})
+	b1 := w1.Body.String()
+	if strings.Contains(b1, `class="search-fold"`) {
+		t.Error("page 1 must show search form expanded, not folded")
+	}
+	if !strings.Contains(b1, ".result{padding:12px 0") || !strings.Contains(b1, ".result .abstract{color:#52627b;font-size:16px") {
+		t.Error("results CSS must use tighter spacing and 16px abstract")
+	}
+	if !strings.Contains(b1, ".result .abstract{white-space:normal") {
+		t.Error("narrow screen CSS must wrap search result abstract")
+	}
+
+	w2 := httptest.NewRecorder()
+	s.execTmpl(w2, "results", searchView{Query: "桂枝", Page: 2, Pages: 2, Total: 30, PerPage: 25})
+	b2 := w2.Body.String()
+	if !strings.Contains(b2, `<details class="search-fold">`) {
+		t.Error("page 2+ must fold search form inside details.search-fold")
+	}
+	if strings.Contains(b2, "<h1>搜索结果</h1>") {
+		t.Error("page 2+ must omit redundant results h1")
 	}
 }

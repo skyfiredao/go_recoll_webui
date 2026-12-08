@@ -10,7 +10,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"syscall"
 )
 
 func validDelete(r Request) error {
@@ -142,32 +141,11 @@ func (s *Service) deleteSnapshot(ctx context.Context, name string) (string, bool
 		return "", false, "", err
 	}
 	defer parent.Close()
-	info, err := parent.Lstat(base)
-	if os.IsNotExist(err) {
-		return "", false, "", nil
-	}
-	if err != nil {
-		return "", false, "", err
-	}
-	if !info.Mode().IsRegular() {
-		return "", false, "", fmt.Errorf("%w: document must be a regular file, not a symlink", ErrInvalid)
-	}
-	f, err := parent.OpenFile(base, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return "", false, "", err
+	f, exists, version, err := openRegularVersioned(parent, base)
+	if err != nil || !exists {
+		return "", exists, "", err
 	}
 	defer f.Close()
-	info, err = f.Stat()
-	if err != nil {
-		return "", false, "", err
-	}
-	if !info.Mode().IsRegular() {
-		return "", false, "", ErrInvalid
-	}
-	version, err := fileVersion(info)
-	if err != nil {
-		return "", false, "", err
-	}
 	hash := sha256.New()
 	buffer := make([]byte, 64<<10)
 	for {
@@ -183,16 +161,8 @@ func (s *Service) deleteSnapshot(ctx context.Context, name string) (string, bool
 			return "", false, "", readErr
 		}
 	}
-	after, err := f.Stat()
-	if err != nil {
+	if err := verifyFileVersion(f, version); err != nil {
 		return "", false, "", err
-	}
-	afterVersion, err := fileVersion(after)
-	if err != nil {
-		return "", false, "", err
-	}
-	if afterVersion != version {
-		return "", false, "", fmt.Errorf("%w: document changed while reading", ErrConflict)
 	}
 	return hex.EncodeToString(hash.Sum(nil)), true, version, nil
 }

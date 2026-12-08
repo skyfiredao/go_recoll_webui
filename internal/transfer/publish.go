@@ -1,7 +1,6 @@
 package transfer
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,10 +13,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/yuin/goldmark/v2/extension"
-	"github.com/yuin/goldmark/v2/parser"
-	gmhtml "github.com/yuin/goldmark/v2/renderer/html"
 	"go_recoll_webui/internal/draftnote"
+	"go_recoll_webui/internal/render"
 )
 
 func noteHash(state draftnote.EditState) string {
@@ -44,14 +41,11 @@ func publishContent(n draftnote.Note, name string) ([]byte, error) {
 	if strings.EqualFold(path.Ext(name), ".md") {
 		return []byte(body), nil
 	}
-	var out bytes.Buffer
-	data := []byte(body)
-	p := parser.New(parser.WithExtensions(extension.GFMParser))
-	r := gmhtml.New(gmhtml.WithExtensions(extension.GFMHTMLRenderer))
-	if err := r.Render(&out, data, p.Parse(data)); err != nil {
+	rendered, err := render.RenderMarkdownFragment([]byte(body))
+	if err != nil {
 		return nil, err
 	}
-	return []byte("<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>" + html.EscapeString(n.Title) + "</title></head><body><main id=\"rendered-md\">\n" + out.String() + "</main></body></html>\n"), nil
+	return []byte("<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>" + html.EscapeString(n.Title) + "</title></head><body><main id=\"rendered-md\">\n" + rendered + "</main></body></html>\n"), nil
 }
 
 func (s *Service) preparePublish(ctx context.Context, r Request) (Preview, error) {
@@ -100,13 +94,7 @@ func (s *Service) preparePublish(ctx context.Context, r Request) (Preview, error
 }
 
 func (s *Service) executePublish(ctx context.Context, id string, op operation, r Result) (Result, error) {
-	source, err := s.config.Backend.Source(ctx)
-	if err != nil {
-		return r, classify(err)
-	}
-	if source != op.Source {
-		return r, fmt.Errorf("%w: Draftnote repository changed", ErrConflict)
-	}
+	var err error
 	if op.Exists && !op.Request.Overwrite {
 		return r, fmt.Errorf("%w: overwrite was not approved", ErrConflict)
 	}

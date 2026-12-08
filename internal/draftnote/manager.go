@@ -3,8 +3,6 @@ package draftnote
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -227,8 +225,17 @@ func (m *Manager) Save(c Config, clearToken, clearPIN bool) error {
 }
 
 func (m *Manager) repo() string {
-	digest := sha256.Sum256([]byte(m.config.RepoURL + "\x00" + m.config.Branch))
-	return filepath.Join(m.dataDir, "draftnote", hex.EncodeToString(digest[:])+".git")
+	return filepath.Join(m.dataDir, "draftnote", m.source()+".git")
+}
+
+func (m *Manager) ensureRepo(ctx context.Context) error {
+	if _, err := os.Stat(m.repo()); errors.Is(err, os.ErrNotExist) {
+		_, err = m.command(ctx, m.dataDir, nil, "init", "--bare", "--template=", m.repo())
+		return err
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
 
 func (m *Manager) refresh(ctx context.Context) error {
@@ -307,48 +314,19 @@ func (m *Manager) Sync(ctx context.Context) (err error) {
 	if m.config.RepoURL == "" {
 		return errors.New("no Draftnote repository configured")
 	}
-	if _, statErr := os.Stat(m.repo()); errors.Is(statErr, os.ErrNotExist) {
-		if _, err = m.command(ctx, m.dataDir, nil, "init", "--bare", "--template=", m.repo()); err != nil {
-			return err
-		}
-	} else if statErr != nil {
-		return statErr
+	if err = m.ensureRepo(ctx); err != nil {
+		return err
 	}
-	askDir, err := os.MkdirTemp(filepath.Join(m.dataDir, "draftnote"), "askpass-")
+	env, cleanup, err := m.writeCredentials()
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(askDir)
-	helper := filepath.Join(askDir, "askpass")
-	script := "#!/bin/sh\ncase \"$1\" in\n*Username*) printf '%s\\n' \"$DRAFTNOTE_USERNAME\" ;;\n*) printf '%s\\n' \"$DRAFTNOTE_TOKEN\" ;;\nesac\n"
-	if err = os.WriteFile(helper, []byte(script), 0700); err != nil {
-		return err
-	}
-	user := m.config.Username
-	if user == "" {
-		user = "git"
-	}
-	env := []string{"GIT_ASKPASS=" + helper, "DRAFTNOTE_USERNAME=" + user, "DRAFTNOTE_TOKEN=" + m.config.Token}
-	if _, err = m.git(ctx, env, "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--", m.config.RepoURL, "+refs/heads/"+m.config.Branch+":refs/draftnote/fetched"); err != nil {
-		return err
-	}
-	out, err := m.git(ctx, nil, "rev-parse", "--verify", "refs/draftnote/fetched^{commit}")
+	defer cleanup()
+	commit, err := m.fetchWrite(ctx, env)
 	if err != nil {
 		return err
 	}
-	commit := strings.TrimSpace(string(out))
-	if !safeSHA.MatchString(commit) {
-		return errors.New("invalid fetched commit")
-	}
-	ids, err := m.ids(ctx, commit)
-	if err != nil {
-		return err
-	}
-	if _, err = m.git(ctx, nil, "update-ref", "refs/draftnote/snapshot", commit); err != nil {
-		return err
-	}
-	m.commit, m.count, m.status, m.lastError = commit, len(ids), "ready", ""
-	return nil
+	return m.publishSnapshot(ctx, commit)
 }
 
 func (m *Manager) ids(ctx context.Context, commit string) ([]string, error) {

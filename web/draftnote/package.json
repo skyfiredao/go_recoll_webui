@@ -16,7 +16,7 @@
     "@codemirror/legacy-modes": "6.5.5",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.15",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.0",
     "marked": "18.1.2",
     "mermaid": "12.2.0",
     "prismjs": "1.30.0"

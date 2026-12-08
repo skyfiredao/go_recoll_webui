@@ -72,11 +72,12 @@ func (s *Service) Options(ctx context.Context, r Request) (Options, error) {
 		if !exists {
 			return o, fmt.Errorf("%w: source does not exist", ErrInvalid)
 		}
-		_, o.Title, _, err = copyContent(data, name)
+		o.Title, err = copyTitle(data, name)
 		if err != nil {
 			return o, classify(err)
 		}
 		o.Path = name
+		return o, nil
 	default:
 		return o, ErrInvalid
 	}

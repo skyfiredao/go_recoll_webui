@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -57,7 +56,7 @@ func (m *Manager) Delete(ctx context.Context, req DeleteRequest) error {
 			return err
 		}
 		if missing {
-			return m.publishTransfer(ctx, head)
+			return m.publishSnapshot(ctx, head)
 		}
 		commit, err := m.commitEdit(ctx, head, "", req.ID, nil)
 		if err != nil {
@@ -73,7 +72,7 @@ func (m *Manager) Delete(ctx context.Context, req DeleteRequest) error {
 			return err
 		}
 		if missing {
-			return m.publishTransfer(ctx, latest)
+			return m.publishSnapshot(ctx, latest)
 		}
 		accepted, err := m.transferAccepted(ctx, commit, latest)
 		if err != nil {
@@ -117,7 +116,7 @@ func (m *Manager) Check(ctx context.Context, id, base string) (EditState, error)
 	if err != nil {
 		return EditState{}, err
 	}
-	if err := m.publishTransfer(ctx, head); err != nil {
+	if err := m.publishSnapshot(ctx, head); err != nil {
 		return EditState{}, err
 	}
 	return state, nil
@@ -139,11 +138,7 @@ func (m *Manager) transferHead(ctx context.Context) (string, []string, func(), e
 	if m.config.RepoURL == "" {
 		return "", nil, nil, ErrReadOnly
 	}
-	if _, err := os.Stat(m.repo()); errors.Is(err, os.ErrNotExist) {
-		if _, err := m.command(ctx, m.dataDir, nil, "init", "--bare", "--template=", m.repo()); err != nil {
-			return "", nil, nil, err
-		}
-	} else if err != nil {
+	if err := m.ensureRepo(ctx); err != nil {
 		return "", nil, nil, err
 	}
 	env, cleanup, err := m.writeCredentials()
@@ -158,7 +153,7 @@ func (m *Manager) transferHead(ctx context.Context) (string, []string, func(), e
 	return head, env, cleanup, nil
 }
 
-func (m *Manager) publishTransfer(ctx context.Context, head string) error {
+func (m *Manager) publishSnapshot(ctx context.Context, head string) error {
 	ids, err := m.ids(ctx, head)
 	if err != nil {
 		return err
@@ -235,7 +230,7 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (EditState, err
 			return EditState{}, err
 		}
 		if exists {
-			if err := m.publishTransfer(ctx, head); err != nil {
+			if err := m.publishSnapshot(ctx, head); err != nil {
 				return EditState{}, err
 			}
 			return state, nil
@@ -254,7 +249,7 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (EditState, err
 			return EditState{}, err
 		}
 		if exists {
-			if err := m.publishTransfer(ctx, latest); err != nil {
+			if err := m.publishSnapshot(ctx, latest); err != nil {
 				return EditState{}, err
 			}
 			return state, nil

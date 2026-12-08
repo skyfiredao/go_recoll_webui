@@ -16,10 +16,13 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"go_recoll_webui/internal/joplin"
@@ -91,8 +94,18 @@ func main() {
 		}
 	}()
 
+	httpServer := &http.Server{Addr: *addr, Handler: srv.Routes()}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = httpServer.Shutdown(shutdownCtx)
+	}()
+
 	log.Printf("go_recoll_webui listening on http://%s", *addr)
-	if err := http.ListenAndServe(*addr, srv.Routes()); err != nil {
+	if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
 }

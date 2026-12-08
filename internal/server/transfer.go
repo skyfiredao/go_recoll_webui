@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"go_recoll_webui/internal/browse"
 	"go_recoll_webui/internal/transfer"
 )
 
@@ -16,6 +17,26 @@ func (s *Server) handleDocumentNavigation(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.execTmpl(w, "files-tree", s.tree())
+}
+
+func (s *Server) handleDocumentChildren(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	rel := r.URL.Query().Get("d")
+	if _, ok := s.resolveDir(rel); !ok {
+		http.Error(w, "invalid directory", http.StatusBadRequest)
+		return
+	}
+	node, err := browse.Children(s.topDir, rel)
+	if err != nil {
+		s.clientError(w, r, "directory unavailable", http.StatusInternalServerError, err)
+		return
+	}
+	s.execTmpl(w, "treenode", node)
 }
 
 func (s *Server) transferRequest(w http.ResponseWriter, r *http.Request, method string) bool {

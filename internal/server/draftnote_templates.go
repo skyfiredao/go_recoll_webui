@@ -3,7 +3,6 @@ package server
 const draftnoteTemplates = `
 {{define "draftnote-sidebar"}}
 <div class="sidebar">
- {{template "sidebar-toggle" .}}
  <div class="sidebar-content">
  {{template "draftnote-tree" (dict "Groups" . "Loaded" true)}}
   {{template "files-tree" formalTree}}
@@ -81,7 +80,7 @@ const draftnoteTemplates = `
    {{if .DeleteBase}}<p id="draftnote-tags-status" class="error" role="status" hidden><span data-tags-error></span> <button type="submit" form="draftnote-tags">重试</button></p>{{end}}
  {{if .Revision}}<p class="notice">正在查看历史版本 <code>{{.Revision}}</code>，不会覆盖当前笔记。</p>{{end}}
  {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{else}}
-   <div class="reading-grid"><article class="wiki-body" data-draftnote-render data-filetype="{{.Note.Filetype}}"><textarea class="draftnote-source" hidden>
+   <div class="reading-grid"><article class="wiki-body" data-draftnote-render data-filetype="{{.Note.Filetype}}"{{if .FontSize}} style="font-size:{{.FontSize}}px"{{end}}><textarea class="draftnote-source" hidden>
 {{.Note.Body}}</textarea>{{.Body}}</article>{{template "toc" .TOC}}</div>
  {{end}}
 </main>
@@ -114,10 +113,10 @@ const draftnoteTemplates = `
 {{template "foot" .}}
 {{end}}
 
-{{define "draftnote-assets"}}
+{{define "draftnote-assets"}}{{if draftnoteAssetsEnabled}}
 <link rel="stylesheet" href="/draftnote/assets/draftnote.css">
 <script type="module" src="/draftnote/assets/draftnote.js" data-draftnote-module></script>
-{{end}}
+{{end}}{{end}}
 
 {{define "draftnote-history"}}
 {{template "head" .}}

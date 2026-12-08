@@ -14,8 +14,7 @@ export async function activateReadOnly(document = window.document, { render = cr
     enhanced.add(pre);
     const source = code?.textContent ?? pre.textContent;
     const container = document.createElement('div');
-    const fence = '`'.repeat(Math.max(3, ...[...source.matchAll(/`+/g)].map((match) => match[0].length + 1)));
-    pending.push(render(container, language === 'mermaid' ? `${fence}mermaid\n${source}\n${fence}` : source, language === 'mermaid' ? 'md' : language === 'bash' ? 'shell' : language).then(() => {
+    pending.push(render(container, source, language === 'bash' ? 'shell' : language).then(() => {
       if (!pre.isConnected) return;
       const replacement = container.firstElementChild;
       if (!replacement) return;

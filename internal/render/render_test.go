@@ -139,3 +139,19 @@ func TestHeadingIDNoCollisionWithExisting(t *testing.T) {
 		t.Errorf("HTML has duplicate id=intro-1: %s", out)
 	}
 }
+
+func TestRewriteLocalImages(t *testing.T) {
+	in := `<p><img src="../_resources/a%20b.png"><img src="img/c.jpg"><img src="https://example.com/d.png"><img src="data:image/png;base64,AA=="><img src="../../../outside.png"></p>`
+	got := RewriteLocalImages(in, "notes/sub/doc.html")
+	for _, want := range []string{
+		`src="/raw?p=notes%2F_resources%2Fa+b.png"`,
+		`src="/raw?p=notes%2Fsub%2Fimg%2Fc.jpg"`,
+		`src="https://example.com/d.png"`,
+		`src="data:image/png;base64,AA=="`,
+		`src="../../../outside.png"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("RewriteLocalImages missing %s in %s", want, got)
+		}
+	}
+}

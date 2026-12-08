@@ -19,7 +19,7 @@ const templates = `
 <link rel="search" type="application/opensearchdescription+xml" title="Wiki 搜索" href="/osd.xml">
 <title>{{if .Title}}{{.Title}}{{else}}Wiki 搜索{{end}}</title>
 <style>
- :root{color-scheme:light;--ink:#253246;--muted:#64748b;--accent:#2459bc;--line:#e2e8f0;--paper:#fff;--wash:#f5f7fb;--preview-width:1180px;--preview-pad-left:32px;--preview-pad-right:40px}
+ :root{color-scheme:light;--ink:#253246;--muted:#64748b;--accent:#2459bc;--line:#e2e8f0;--paper:#fff;--wash:#f5f7fb;--preview-pad:20px}
  *{box-sizing:border-box}
  body{margin:0;color:var(--ink);background:var(--wash);font:15px/1.7 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
  a{color:var(--accent);text-decoration:none}
@@ -34,7 +34,8 @@ const templates = `
  h1{font-size:1.9rem;margin:0 0 22px;overflow-wrap:anywhere}
  .site-header{position:sticky;top:0;z-index:30;background:var(--paper);border-bottom:1px solid var(--line)}
  .header-inner{max-width:1600px;margin:auto;min-height:76px;padding:14px 28px;display:flex;align-items:center;gap:28px}
- .brand{display:flex;align-items:center;gap:10px;white-space:nowrap;color:var(--ink);font-size:1.1rem;font-weight:750;min-width:240px}
+ .header-brand{display:flex;align-items:center;gap:8px;min-width:240px}
+ .brand{display:flex;align-items:center;gap:10px;white-space:nowrap;color:var(--ink);font-size:1.1rem;font-weight:750}
  .brand-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--accent);color:white;font:700 21px/1 Georgia,serif}
  .brand:hover{text-decoration:none}
  .global-search{display:flex;gap:8px;flex:1;max-width:720px}
@@ -55,10 +56,13 @@ const templates = `
  .workspace{max-width:1600px;margin:0 auto;padding:28px}
  .layout{--sidebar-width:272px;position:relative;display:grid;grid-template-columns:var(--sidebar-width) minmax(0,1fr);gap:28px;align-items:start}
  .sidebar{position:sticky;top:104px;width:var(--sidebar-width);max-height:calc(100vh - 132px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:6px 12px;font-size:13px}
- .sidebar-toggle{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:center;width:32px;height:32px;padding:6px 8px;margin:0 0 8px;border:0;background:var(--paper);color:var(--muted)}
- .layout.sidebar-collapsed{grid-template-columns:36px minmax(0,1fr);gap:12px}
- .layout.sidebar-collapsed>.sidebar{width:36px;padding:6px 1px;overflow:hidden;align-self:stretch}
- .layout.sidebar-collapsed .sidebar-content{position:absolute;top:46px;left:12px;visibility:hidden}
+ .sidebar-toggle{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:6px;margin:0;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:#64748b}
+ .sidebar-toggle[aria-expanded=true]{color:#ea580c;border-color:#f97316;background:#fff7ed}
+ .sidebar-toggle[aria-expanded=true]:hover{background:#ffedd5;border-color:#ea580c}
+ .sidebar-toggle .sidebar-pane{fill:#334155}
+ .sidebar-toggle[hidden]{display:none}
+ .layout.sidebar-collapsed,html.sidebar-collapsed .layout{grid-template-columns:minmax(0,1fr);gap:0}
+ .layout.sidebar-collapsed>.sidebar,html.sidebar-collapsed .layout>.sidebar{display:none}
  .sidebar h3{margin:0 8px 12px;font-size:.85rem;letter-spacing:.04em;color:var(--muted)}
  .main{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:32px}
  .document-heading{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 12px;margin-bottom:8px}
@@ -119,12 +123,15 @@ const templates = `
  .filters label{display:flex;gap:4px;flex-direction:column;color:var(--muted);min-width:0}
  .filters .checkbox-label{flex-direction:row;align-items:center;padding-bottom:8px}
  .filters select{max-width:220px}
- .result{padding:22px 0;border-bottom:1px solid var(--line)}
- .result:first-of-type{padding-top:12px}
- .result .title{font-size:1.12rem;font-weight:650;margin-bottom:8px;overflow-wrap:anywhere}
- .result .title .meta{font-weight:400;font-size:11px;margin-right:8px}
- .result .abstract{color:#52627b;font-size:14px;line-height:1.85;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .result .actions{display:flex;gap:10px;align-items:center;flex-wrap:nowrap;font-size:12px;margin-top:12px}
+ .search-fold{margin:0 0 12px}
+ .search-fold>summary{cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--wash);color:var(--ink);font-size:13px;font-weight:600}
+ .search-fold[open]>summary{margin-bottom:10px}
+ .result{padding:12px 0;border-bottom:1px solid var(--line)}
+ .result:first-of-type{padding-top:8px}
+ .result .title{font-size:1.15rem;font-weight:650;margin-bottom:4px;overflow-wrap:anywhere}
+ .result .title .meta{font-weight:400;font-size:12px;margin-right:8px}
+ .result .abstract{color:#52627b;font-size:16px;line-height:1.6;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .result .actions{display:flex;gap:10px;align-items:center;flex-wrap:nowrap;font-size:13px;margin-top:4px}
  .result .actions>.result-source{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .result .result-source .directory-link{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
  .result .actions>a{flex:0 0 auto;white-space:nowrap}
@@ -137,6 +144,7 @@ const templates = `
  .welcome{border:1px dashed #cbd5e1;border-radius:10px;padding:24px;background:#fafbfe;margin-top:28px}
  .welcome h2{font-size:1rem;margin:0 0 8px}
  .wiki-body{font-size:16px;line-height:1.95;overflow-wrap:anywhere;min-width:0}
+ .preview-body{font-size:18px}
  .wiki-body p{margin:0 0 1.2em}
  .wiki-body h1,.wiki-body h2,.wiki-body h3{margin:1.7em 0 .8em;scroll-margin-top:150px}
  .wiki-body>:first-child{margin-top:0}
@@ -154,10 +162,10 @@ const templates = `
  mark.current{outline:2px solid #d18b13;background:#ffe08a}
  .hitnav{position:sticky;top:86px;background:#f1f5ff;border:1px solid #d5e0fa;border-radius:9px;padding:10px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;z-index:20;font-size:12px;margin-bottom:24px}
  .hitnav button{padding:3px 8px}
- .preview-page{max-width:var(--preview-width);margin:0 auto;padding:80px var(--preview-pad-right) 32px var(--preview-pad-left)}
- .preview-page .hitnav{position:fixed;top:12px;right:calc(max(0px, (100% - var(--preview-width)) / 2) + var(--preview-pad-right) + 24px);width:max-content;max-width:calc(min(100%, var(--preview-width)) - var(--preview-pad-left) - var(--preview-pad-right) - 36px);margin:0;box-shadow:0 3px 14px #25324614}
+ .preview-page{width:100%;max-width:none;margin:0;padding:80px var(--preview-pad) 32px var(--preview-pad)}
+ .preview-page .hitnav{position:fixed;top:12px;right:20px;width:max-content;max-width:calc(100% - 40px);margin:0;box-shadow:0 3px 14px #25324614}
  .preview-page .toc{top:90px}
- .position-rail{position:fixed;top:72px;bottom:12px;right:calc(max(0px, (100% - var(--preview-width)) / 2) + var(--preview-pad-right) + 2px);width:12px;background:#e8e8e8;border-left:1px solid var(--line);border-radius:3px;z-index:25}
+ .position-rail{position:fixed;top:72px;bottom:12px;right:2px;width:12px;background:#e8e8e8;border-left:1px solid var(--line);border-radius:3px;z-index:25}
  .position-rail .find-tick{position:absolute;right:1px;width:8px;height:3px;padding:0;border:0;border-radius:1px;background:#7a5a00;line-height:0}
  .position-rail .find-tick.current{background:#d17800;outline:1px solid #a35e00}
  .position-rail .find-tick:hover{background:var(--accent)}
@@ -197,12 +205,13 @@ const templates = `
  .source-status code{word-break:break-all}
  .source-error{display:block;color:#923c2e;font-size:inherit;line-height:1.5;margin-top:4px;overflow-wrap:anywhere}
  @media(max-width:760px){.settings-actions{flex-wrap:wrap;gap:12px}}
- @media(max-width:600px){:root{--preview-pad-left:12px;--preview-pad-right:30px}.settings-grid{grid-template-columns:minmax(0,1fr)}.settings-section{padding:18px}.preview-page{padding:76px var(--preview-pad-right) 12px var(--preview-pad-left)}.preview-page .main{padding:18px}}
+ @media(max-width:600px){:root{--preview-pad:8px}.settings-grid{grid-template-columns:minmax(0,1fr)}.settings-section{padding:18px}.preview-page{padding:76px var(--preview-pad) 12px var(--preview-pad)}.preview-page .main{padding:14px}}
  @media(min-width:1800px){.main{padding:40px}}
- @media(max-width:1200px){.reading-grid{grid-template-columns:minmax(0,1fr)}.toc{position:static;max-height:240px;border:1px solid var(--line);border-radius:8px;padding:14px;grid-row:1}.layout{grid-template-columns:230px minmax(0,1fr);gap:18px}.main{padding:24px}.brand{min-width:210px}}
- @media(max-width:760px){.header-inner{gap:12px;padding:12px 16px;flex-wrap:wrap}.brand{min-width:0;font-size:1rem}.brand-icon{width:28px;height:28px;font-size:18px}.global-search{order:3;flex-basis:100%;max-width:none}.workspace{padding:16px}.layout{grid-template-columns:minmax(0,1fr);gap:16px}.sidebar{position:static;max-height:230px;padding:12px}.main{padding:20px;border-radius:10px}.hero h1{font-size:1.8rem}.header-nav{font-size:12px}.filters{padding:12px;gap:10px}.filters label{flex:1 1 120px}.filters select{max-width:100%}.filters .checkbox-label{flex:0 0 auto}.wiki-body{font-size:15px}.hitnav{top:124px;gap:8px;padding:8px}.result .actions{gap:6px}}
+ @media(max-width:1200px){.reading-grid{grid-template-columns:minmax(0,1fr)}.toc{position:static;max-height:240px;border:1px solid var(--line);border-radius:8px;padding:14px;grid-row:1}.layout{grid-template-columns:230px minmax(0,1fr);gap:18px}.main{padding:24px}.header-brand{min-width:210px}}
+ @media(max-width:760px){.header-inner{min-height:48px;gap:8px;padding:8px 12px;flex-wrap:wrap}.header-brand{min-width:0;gap:6px}.brand{font-size:1rem}.brand-icon{width:28px;height:28px;font-size:18px}.global-search{order:3;flex-basis:100%;max-width:none}.global-search button,.search-query button{min-width:64px;padding:5px 10px}.workspace{padding:0}.layout{grid-template-columns:minmax(0,1fr);gap:0}.sidebar{position:static;max-height:230px;padding:12px}.main{padding:10px 12px;border:0;border-radius:0}.main h1{font-size:1.35rem;margin:0 0 10px}.hero h1{font-size:1.8rem}.header-nav{font-size:12px}.search-panel{padding:8px;margin-bottom:10px}.search-query{margin-bottom:8px}.filters{padding:10px;gap:8px}.search-panel .filters{padding:0;gap:6px}.search-panel .filters select,.search-panel .filters input[type=date]{width:100%;max-width:100%;min-width:0;font-size:13px;padding:2px 4px}.filters label{flex:1 1 120px}.filters select{max-width:100%}.filters .checkbox-label{flex:0 0 auto}.wiki-body{font-size:15px}.preview-body{font-size:17px}.hitnav{top:124px;gap:8px;padding:8px}.result .abstract{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.result .actions{gap:6px}}
+ @media(max-width:480px){.search-panel .filters label:has(input[type=date]){grid-column:1/-1}}
  @media(min-width:761px) and (max-width:1200px){.layout{--sidebar-width:230px}}
- @media(max-width:760px){.layout,.layout.sidebar-collapsed{--sidebar-width:min(272px,calc(100vw - 32px));grid-template-columns:36px minmax(0,1fr);gap:12px}.layout>.main{grid-column:2}.layout>.sidebar{position:fixed;top:var(--sidebar-top,104px);left:16px;max-height:calc(100dvh - var(--sidebar-top,104px) - 16px);z-index:20;box-shadow:0 8px 24px #0002}.layout.sidebar-collapsed>.sidebar{position:sticky;left:auto;box-shadow:none}}
+ @media(max-width:760px){.layout,.layout.sidebar-collapsed{--sidebar-width:min(272px,calc(100vw - 32px));grid-template-columns:minmax(0,1fr);gap:0}.layout>.main{grid-column:1}.layout>.sidebar{position:fixed;top:var(--sidebar-top,104px);left:16px;max-height:calc(100dvh - var(--sidebar-top,104px) - 16px);z-index:20;box-shadow:0 8px 24px #0002}.layout.sidebar-collapsed>.sidebar,html.sidebar-collapsed .layout>.sidebar{display:none}}
 </style>
 {{template "lexicon-style" .}}
 </head>
@@ -215,9 +224,10 @@ const templates = `
 {{define "page-head"}}
 {{template "html-head" (dict "Title" "Wiki 搜索")}}
 <body>
+<script>(function(){try{var p=sessionStorage.getItem('wiki.sidebar.collapsed');if(p==='true'||(!p&&matchMedia('(max-width:760px)').matches))document.documentElement.classList.add('sidebar-collapsed');}catch(e){}})()</script>
 <header class="site-header">
  <div class="header-inner">
-  <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">W</span>文档 Wiki</a>
+  <div class="header-brand"><a class="brand" href="/"><span class="brand-icon" aria-hidden="true">W</span>文档 Wiki</a>{{template "sidebar-toggle" .}}</div>
   {{if .}}<form id="wiki-search" class="global-search" action="/search" method="get" role="search">
     <input type="search" name="q" placeholder="搜索正式文档、关键词…" aria-label="全文搜索" required>
    <button type="submit">搜索</button>
@@ -266,10 +276,9 @@ const templates = `
   sidebar.id = 'wiki-sidebar';
   sidebarContent.id = 'wiki-sidebar-content';
   function updateSidebar(){
-    if (collapsed && !layout.classList.contains('sidebar-collapsed')) sidebarContent.style.width = getComputedStyle(sidebarContent).width;
+    document.documentElement.classList.toggle('sidebar-collapsed', collapsed);
     layout.classList.toggle('sidebar-collapsed', collapsed);
     sidebarContent.inert = collapsed;
-    if (!collapsed) sidebarContent.style.width = '';
     var toggle = document.querySelector('[data-sidebar-toggle]');
     if (!toggle) return;
     toggle.hidden = false;
@@ -303,8 +312,35 @@ const templates = `
     var saved = sessionStorage.getItem(key);
     if (saved) state = JSON.parse(saved);
   } catch (error) { console.warn('Cannot restore directory state', error); }
-  var branches = Array.from(tree.querySelectorAll('details[data-path]'));
-  branches.forEach(function(branch){ branch.open = state.open.includes(branch.dataset.path) || (!saved && branch.hasAttribute('open')); });
+  function allBranches(){ return Array.from(tree.querySelectorAll('details[data-path]')); }
+  async function loadDir(branch){
+    if (!branch || branch.dataset.lazy !== '1' || branch.dataset.loading === '1') return;
+    branch.dataset.loading = '1';
+    var status = branch.querySelector(':scope > [data-dir-status]');
+    try {
+      var response = await fetch('/documents/children?d=' + encodeURIComponent(branch.dataset.path), {credentials:'same-origin'});
+      if (!response.ok) throw new Error('Directory load failed');
+      var fragment = document.createElement('template');
+      fragment.innerHTML = await response.text();
+      if (!branch.isConnected) return;
+      if (status) status.replaceWith(fragment.content);
+      else branch.appendChild(fragment.content);
+      delete branch.dataset.lazy;
+      Array.from(branch.querySelectorAll(':scope > ul > li > details[data-path]')).forEach(function(child){
+        if (state.open.includes(child.dataset.path)) { child.open = true; void loadDir(child); }
+      });
+      selectCurrent();
+    } catch (error) {
+      if (status) status.textContent = '加载失败，请收起重试。';
+    } finally {
+      delete branch.dataset.loading;
+    }
+  }
+  allBranches().forEach(function(branch){
+    var open = state.open.includes(branch.dataset.path) || (!saved && branch.hasAttribute('open'));
+    branch.open = open;
+    if (open && branch.dataset.lazy === '1') void loadDir(branch);
+  });
   var params;
   var selected;
   function selectCurrent(preferred){
@@ -328,7 +364,7 @@ const templates = `
   selectCurrent();
   function save(){
     if (!tree.isConnected) return;
-    var value = {open: branches.filter(function(branch){ return branch.open; }).map(function(branch){ return branch.dataset.path; }), scroll: sidebar.scrollTop, selection: state.selection};
+    var value = {open: allBranches().filter(function(branch){ return branch.open; }).map(function(branch){ return branch.dataset.path; }), scroll: sidebar.scrollTop, selection: state.selection};
     try { sessionStorage.setItem(key, JSON.stringify(value)); }
     catch (error) { console.warn('Cannot save directory state', error); }
   }
@@ -342,17 +378,22 @@ const templates = `
     save();
   }
   window.addEventListener('click', rememberSelection);
-  function focusDirectory(directory){
+  async function focusDirectory(directory){
     var label;
     if (directory === '') {
-      label = sidebar.querySelector('[data-sidebar-toggle]');
+      label = document.querySelector('[data-sidebar-toggle]');
     } else {
-      var branch = branches.find(function(item){ return item.dataset.path === directory; });
-      if (!branch) return;
-      branch.open = true;
-      for (var parent = branch.parentElement; parent && parent !== tree; parent = parent.parentElement) {
-        if (parent.tagName === 'DETAILS') parent.open = true;
+      var parts = directory.split('/').filter(Boolean);
+      var acc = '';
+      var branch = null;
+      for (var i = 0; i < parts.length; i++) {
+        acc = acc ? acc + '/' + parts[i] : parts[i];
+        branch = allBranches().find(function(item){ return item.dataset.path === acc; });
+        if (!branch) return;
+        branch.open = true;
+        if (branch.dataset.lazy === '1') await loadDir(branch);
       }
+      if (!branch) return;
       label = branch.querySelector('summary');
     }
     if (!label) return;
@@ -368,9 +409,15 @@ const templates = `
     var control = event.target.closest('[data-directory]');
     if (!control) return;
     if (collapsed) document.querySelector('[data-sidebar-toggle]').click();
-    focusDirectory(control.dataset.directory);
+    void focusDirectory(control.dataset.directory);
   }
   if (tree.dataset.navTree === 'files') document.addEventListener('click', focusControl);
+  function onToggle(event){
+    var branch = event.target;
+    if (!branch || branch.tagName !== 'DETAILS' || !branch.dataset.path) return;
+    if (branch.open && branch.dataset.lazy === '1') void loadDir(branch);
+    save();
+  }
   function reflectNavigation(event){ if (tree.isConnected) {selectCurrent(event.detail.selection); save();} }
   window.addEventListener('wiki:navigated', reflectNavigation);
   tree.wikiDispose = function(){
@@ -378,6 +425,7 @@ const templates = `
     window.removeEventListener('wiki:navigated', reflectNavigation);
     sidebar.removeEventListener('scroll', save);
     document.removeEventListener('click', focusControl);
+    tree.removeEventListener('toggle', onToggle, true);
   };
   requestAnimationFrame(function(){
     if (!tree.isConnected) return;
@@ -388,10 +436,10 @@ const templates = `
       var bounds = sidebar.getBoundingClientRect();
       if (rect.top < bounds.top || rect.bottom > bounds.bottom) selected.scrollIntoView({block:'nearest'});
     }
-    branches.forEach(function(branch){ branch.addEventListener('toggle', save); });
+    tree.addEventListener('toggle', onToggle, true);
     sidebar.addEventListener('scroll', save, {passive:true});
     tree.addEventListener('click', save);
-    if (path === '/browse' && tree.dataset.navTree === 'files') focusDirectory(params.get('d') || '');
+    if (path === '/browse' && tree.dataset.navTree === 'files') void focusDirectory(params.get('d') || '');
   });
   if (tree.dataset.draftnoteLoad) {
     var root = tree.querySelector('details[data-path="draftnote"]');
@@ -507,8 +555,8 @@ const templates = `
 <ul>
  {{range .Children}}
   {{if .IsDir}}
-   <li><details data-path="{{.RelPath}}"><summary>{{.Name}}</summary>
-    {{template "treenode" .}}
+   <li><details data-path="{{.RelPath}}"{{if not .Loaded}} data-lazy="1"{{end}}><summary>{{.Name}}</summary>
+    {{if .Loaded}}{{template "treenode" .}}{{else}}<p class="meta" data-dir-status>加载中…</p>{{end}}
    </details></li>
   {{else}}
    <li><a data-document="{{.RelPath}}" href="/view?p={{.RelPath | urlquery}}">{{.Name}}</a></li>
@@ -518,12 +566,11 @@ const templates = `
 {{end}}
 
 {{define "sidebar-toggle"}}
-<button class="sidebar-toggle" type="button" data-sidebar-toggle aria-controls="wiki-sidebar-content" aria-expanded="true" aria-label="收起导航" title="收起导航" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4v16" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+<button class="sidebar-toggle" type="button" data-sidebar-toggle aria-controls="wiki-sidebar-content" aria-expanded="true" aria-label="收起导航" title="收起导航" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><rect class="sidebar-pane" x="4" y="5" width="5" height="14"/><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4v16" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
 {{end}}
 
 {{define "sidebar"}}
 <div class="sidebar">
-  {{template "sidebar-toggle" .}}
   <div class="sidebar-content">
   {{template "draftnote-tree" (dict "Groups" false "Loaded" false)}}
   {{template "files-tree" .}}
@@ -581,9 +628,12 @@ const templates = `
 <div class="layout">
  {{template "sidebar" .Tree}}
  <main class="main">
-<div class="hero-label">Search results</div>
+{{if gt .Page 1}}
+<details class="search-fold"><summary>搜索：{{.Query}}（展开修改条件）</summary>{{template "searchform" .}}</details>
+{{else}}
 <h1>搜索结果</h1>
 {{template "searchform" .}}
+{{end}}
 <p class="meta">找到约 {{.Total}} 条结果，第 {{.Page}} / {{.Pages}} 页（用时 {{.Elapsed}}）
  {{if not .NoJSONCSV}}· <a href="/csv?q={{.Query | urlquery}}&dir={{.Dir | urlquery}}&sort={{.Sort}}{{if .Desc}}&desc=1{{end}}&after={{.After}}&before={{.Before}}">CSV</a>
  · <a href="/json?q={{.Query | urlquery}}&dir={{.Dir | urlquery}}&sort={{.Sort}}{{if .Desc}}&desc=1{{end}}&after={{.After}}&before={{.Before}}">JSON</a>{{end}}
@@ -641,7 +691,7 @@ const templates = `
    {{range .Breadcrumbs}} / <button class="directory-link" type="button" data-directory="{{.RelPath}}">{{.Name}}</button>{{end}} / <span>{{.Title}}</span>
    </div><div class="document-actions">{{if .CanTransfer}}<button type="button" class="primary" data-transfer-kind="copy" data-document-path="{{.DocumentPath}}" disabled>转入 Draftnote 编辑</button>{{end}}{{if .CanDelete}}<button type="button" class="danger" data-transfer-kind="delete" data-document-path="{{.DocumentPath}}" disabled>删除文档</button>{{end}}</div></div>
   <div class="reading-grid">
-    <article class="wiki-body" data-readonly-render>{{.Body}}</article>
+    <article class="wiki-body" data-readonly-render{{if .FontSize}} style="font-size:{{.FontSize}}px"{{end}}>{{.Body}}</article>
    {{template "toc" .TOC}}
   </div>
  </div>
@@ -664,7 +714,7 @@ const templates = `
 </div>
 <h1>{{.Title}}</h1>
 <div class="reading-grid">
- <article class="wiki-body preview-body" id="preview-body">{{.Body}}</article>
+ <article class="wiki-body preview-body" id="preview-body"{{if .FontSize}} style="font-size:{{.FontSize}}px"{{end}}>{{.Body}}</article>
  {{template "toc" .TOC}}
 </div>
   </main>
@@ -803,6 +853,11 @@ const templates = `
    <label for="dirdepth">文件夹下拉层数</label>
    <input id="dirdepth" type="number" name="dirdepth" min="1" value="{{.Cfg.DirDepth}}">
   </div>
+  <div class="setting-field">
+   <label for="fontsize">内容字号（px）</label>
+   <input id="fontsize" type="number" name="fontsize" min="0" max="32" value="{{.Cfg.FontSize}}" aria-describedby="fontsize-help">
+   <p class="meta" id="fontsize-help">0 为默认（正文 16px，高亮预览 18px），可填 12–32。</p>
+  </div>
   <div class="setting-field settings-wide">
    <label for="timefmt">时间格式</label>
    <input id="timefmt" type="text" name="timefmt" value="{{.Cfg.TimeFmt}}">
@@ -812,16 +867,6 @@ const templates = `
 <section class="settings-section" id="advanced-settings" aria-labelledby="advanced-settings-title">
  <h2 id="advanced-settings-title">高级设置</h2>
  <div class="settings-grid">
-  <div class="setting-field">
-   <label for="context">摘要上下文词数</label>
-   <input id="context" type="number" name="context" min="0" value="{{.Cfg.Context}}" aria-describedby="context-help">
-   <p class="meta" id="context-help">由 recoll.conf 索引配置决定，此处仅记录。</p>
-  </div>
-  <div class="setting-field">
-   <label for="maxchars">摘要最大字符数</label>
-   <input id="maxchars" type="number" name="maxchars" min="0" value="{{.Cfg.MaxChars}}" aria-describedby="maxchars-help">
-   <p class="meta" id="maxchars-help">由 recoll.conf 决定，recollq CLI 无法按查询调整。</p>
-  </div>
   <div class="setting-field settings-wide">
    <label for="csvfields">CSV 字段</label>
    <input id="csvfields" type="text" name="csvfields" value="{{.Cfg.CSVFields}}" aria-describedby="csvfields-help">
@@ -865,7 +910,6 @@ const templates = `
 
 {{define "jsidebar"}}
 <div class="sidebar">
-  {{template "sidebar-toggle" .}}
   <div class="sidebar-content">
  <h3><a href="/jbrowse">笔记本</a></h3>
   <div class="tree" data-nav-tree="joplin">
@@ -888,7 +932,7 @@ const templates = `
   <h1>{{.Title}}</h1>
   {{if .Author}}<p class="meta">{{.Author}}</p>{{end}}
   <div class="reading-grid">
-   <article class="wiki-body">{{.Body}}</article>
+   <article class="wiki-body"{{if .FontSize}} style="font-size:{{.FontSize}}px"{{end}}>{{.Body}}</article>
    {{template "toc" .TOC}}
   </div>
  </div>

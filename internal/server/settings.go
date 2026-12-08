@@ -23,10 +23,10 @@ import (
 const (
 	hardMaxPerPage    = 1000
 	hardMaxResults    = 100000
-	hardMaxContext    = 1000
-	hardMaxChars      = 100000
 	hardMaxDirDepth   = 20
 	hardMaxPageOffset = 1000000 // ceiling on (page-1)*perPage
+	minFontSize       = 12
+	maxFontSize       = 32
 )
 
 // settings are the user-adjustable options persisted in cookies. They mirror
@@ -34,9 +34,8 @@ const (
 type settings struct {
 	PerPage    int               // results per page (0 = no pagination)
 	MaxResults int               // hard cap on results (0 = unlimited)
-	Context    int               // snippet context words (advisory; see note in server)
-	MaxChars   int               // snippet max characters (advisory)
 	DirDepth   int               // folder-dropdown depth levels
+	FontSize   int               // content font size in px (0 = default)
 	Sort       string            // default sort field
 	Desc       bool              // default descending
 	NoStem     bool              // disable stem expansion
@@ -54,8 +53,6 @@ func defaultSettings(perPage int) settings {
 	return settings{
 		PerPage:    perPage,
 		MaxResults: 0,
-		Context:    30,
-		MaxChars:   500,
 		DirDepth:   2,
 		Sort:       "relevancyrating",
 		Desc:       false,
@@ -83,19 +80,19 @@ func (s *Server) settingsFromRequest(r *http.Request) settings {
 			cfg.MaxResults = n
 		}
 	}
-	if c, err := r.Cookie("context"); err == nil {
-		if n, err := strconv.Atoi(c.Value); err == nil && n >= 0 {
-			cfg.Context = n
-		}
-	}
-	if c, err := r.Cookie("maxchars"); err == nil {
-		if n, err := strconv.Atoi(c.Value); err == nil && n >= 0 {
-			cfg.MaxChars = n
-		}
-	}
 	if c, err := r.Cookie("dirdepth"); err == nil {
 		if n, err := strconv.Atoi(c.Value); err == nil && n >= 0 {
 			cfg.DirDepth = n
+		}
+	}
+	if c, err := r.Cookie("fontsize"); err == nil {
+		if n, err := strconv.Atoi(c.Value); err == nil && n > 0 {
+			if n < minFontSize {
+				n = minFontSize
+			} else if n > maxFontSize {
+				n = maxFontSize
+			}
+			cfg.FontSize = n
 		}
 	}
 	if c, err := r.Cookie("sort"); err == nil && c.Value != "" {
@@ -139,12 +136,6 @@ func (s *Server) settingsFromRequest(r *http.Request) settings {
 	}
 	if cfg.MaxResults > hardMaxResults {
 		cfg.MaxResults = hardMaxResults
-	}
-	if cfg.Context > hardMaxContext {
-		cfg.Context = hardMaxContext
-	}
-	if cfg.MaxChars > hardMaxChars {
-		cfg.MaxChars = hardMaxChars
 	}
 	if cfg.DirDepth > hardMaxDirDepth {
 		cfg.DirDepth = hardMaxDirDepth

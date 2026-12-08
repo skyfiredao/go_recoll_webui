@@ -41,7 +41,42 @@ func open(t *testing.T, data, docs string) *lexicon.Store {
 			t.Error(err)
 		}
 	})
+	if err := s.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	return s
+}
+
+func TestOpenLoadsDatabaseWithoutScanningDirectory(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	docs, data := filepath.Join(root, "docs"), filepath.Join(root, "data")
+	write(t, docs, "first.md", "# First")
+	s, err := lexicon.Open(data, docs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Stats().Documents != 0 {
+		t.Fatalf("Open scanned directory: docs=%d", s.Stats().Documents)
+	}
+	if err := s.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s.Stats().Documents != 1 {
+		t.Fatalf("Refresh did not scan directory: docs=%d", s.Stats().Documents)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	write(t, docs, "second.md", "# Second")
+	reopened, err := lexicon.Open(data, docs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if reopened.Stats().Documents != 1 {
+		t.Fatalf("reopen should load persisted catalog without rescanning: docs=%d", reopened.Stats().Documents)
+	}
 }
 
 func TestOpenRefreshDoesNotCreateTerms(t *testing.T) {

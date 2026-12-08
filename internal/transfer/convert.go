@@ -13,22 +13,26 @@ import (
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/commonmark"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/strikethrough"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/table"
+	"go_recoll_webui/internal/render"
 	"golang.org/x/net/html"
 )
 
-func text(n *html.Node) string {
-	var b strings.Builder
-	var visit func(*html.Node)
-	visit = func(n *html.Node) {
-		if n.Type == html.TextNode {
-			b.WriteString(n.Data)
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			visit(c)
-		}
+func copyTitle(data []byte, name string) (string, error) {
+	if !utf8.Valid(data) {
+		return "", fmt.Errorf("%w: source is not UTF-8", ErrInvalid)
 	}
-	visit(n)
-	return strings.TrimSpace(b.String())
+	title := strings.TrimSuffix(path.Base(name), path.Ext(name))
+	if strings.EqualFold(path.Ext(name), ".md") {
+		return title, nil
+	}
+	doc, err := html.Parse(bytes.NewReader(data))
+	if err != nil {
+		return "", err
+	}
+	if t := render.ExtractHTMLTitle(doc); t != "" {
+		title = t
+	}
+	return title, nil
 }
 
 func copyContent(data []byte, name string) (string, string, []string, error) {
@@ -57,8 +61,10 @@ func copyContent(data []byte, name string) (string, string, []string, error) {
 	var visit func(*html.Node)
 	visit = func(n *html.Node) {
 		if n.Type == html.ElementNode {
-			if n.Data == "title" && text(n) != "" {
-				title = text(n)
+			if n.Data == "title" {
+				if t := strings.TrimSpace(render.TextContent(n)); t != "" {
+					title = t
+				}
 			}
 			if n.Data == "body" {
 				body = n

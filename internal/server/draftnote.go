@@ -111,6 +111,31 @@ func (s *Server) draftnoteSettings() draftnote.Settings {
 	return draftnote.Settings{Branch: "draftnote", Status: "unconfigured", SupportedFormat: "plaintext, aes-gcm-siv-v1"}
 }
 
+func checkSameOrigin(w http.ResponseWriter, r *http.Request) bool {
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		http.Error(w, "cross-site request rejected", http.StatusForbidden)
+		return false
+	}
+	if origin := r.Header.Get("Origin"); origin != "" {
+		u, err := url.Parse(origin)
+		// TLS may terminate at a proxy; compare authority without trusting forwarded headers.
+		if err != nil || !strings.EqualFold(u.Host, r.Host) || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+			http.Error(w, "cross-origin request rejected", http.StatusForbidden)
+			return false
+		}
+	}
+	return true
+}
+
+func parseLimitedForm(w http.ResponseWriter, r *http.Request, limit int64, errMsg string) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, errMsg, http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
 func (s *Server) draftnoteRequest(w http.ResponseWriter, r *http.Request, method string) bool {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != method {
@@ -123,17 +148,8 @@ func (s *Server) draftnoteRequest(w http.ResponseWriter, r *http.Request, method
 			http.Error(w, "settings disabled by administrator", http.StatusForbidden)
 			return false
 		}
-		if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
-			http.Error(w, "cross-site request rejected", http.StatusForbidden)
+		if !checkSameOrigin(w, r) {
 			return false
-		}
-		if origin := r.Header.Get("Origin"); origin != "" {
-			u, err := url.Parse(origin)
-			// TLS may terminate at a proxy; compare authority without trusting forwarded headers.
-			if err != nil || !strings.EqualFold(u.Host, r.Host) || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
-				http.Error(w, "cross-origin request rejected", http.StatusForbidden)
-				return false
-			}
 		}
 		if s.draftnote == nil {
 			http.Error(w, "Draftnote unavailable; configure -data-dir and check its permissions", http.StatusServiceUnavailable)
@@ -143,11 +159,7 @@ func (s *Server) draftnoteRequest(w http.ResponseWriter, r *http.Request, method
 		if r.URL.Path == "/draftnote/save" {
 			limit = 2 << 20
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, limit)
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "invalid form", http.StatusBadRequest)
-			return false
-		}
+		return parseLimitedForm(w, r, limit, "invalid form")
 	}
 	return true
 }
@@ -245,7 +257,7 @@ func (s *Server) handleDraftnoteNote(w http.ResponseWriter, r *http.Request) {
 	if canEdit && note.Source != "" && note.Blob != "" {
 		deleteBase = "v1:" + note.Source + ":" + note.ID + ":" + note.Blob
 	}
-	s.execTmpl(w, "draftnote-note", map[string]any{"Nav": nav, "Note": note, "Body": body, "TOC": toc, "Error": message, "Revision": r.URL.Query().Get("rev"), "CanEdit": canEdit, "CanPublish": canEdit && s.transfers != nil, "DeleteBase": deleteBase, "TagsText": strings.Join(note.Tags, "\n")})
+	s.execTmpl(w, "draftnote-note", map[string]any{"Nav": nav, "Note": note, "Body": body, "TOC": toc, "FontSize": s.settingsFromRequest(r).FontSize, "Error": message, "Revision": r.URL.Query().Get("rev"), "CanEdit": canEdit, "CanPublish": canEdit && s.transfers != nil, "DeleteBase": deleteBase, "TagsText": strings.Join(note.Tags, "\n")})
 }
 
 func (s *Server) handleDraftnoteHistory(w http.ResponseWriter, r *http.Request) {

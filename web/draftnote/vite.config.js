@@ -3,14 +3,6 @@ import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
   base: '/draftnote/assets/',
-  plugins: [{
-    name: 'wiki-stylesheet-alias',
-    generateBundle(_, bundle) {
-      const css = bundle['draftnote.css'];
-      if (!css || css.type !== 'asset') throw new Error('Missing shared draftnote stylesheet');
-      this.emitFile({ type: 'asset', fileName: 'wiki.css', source: css.source });
-    },
-  }],
   build: {
     outDir: '../../internal/server/assets/draftnote',
     emptyOutDir: false,
