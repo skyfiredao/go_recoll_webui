@@ -1,0 +1,29 @@
+package server
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestDraftnoteAssetHandler(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.Handle("/draftnote/assets/", http.StripPrefix("/draftnote/assets/", draftnoteAssets()))
+	for _, asset := range []struct{ name, mime string }{
+		{"draftnote.js", "javascript"}, {"draftnote.css", "text/css"},
+	} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/draftnote/assets/"+asset.name, nil))
+		if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Type"), asset.mime) || w.Body.Len() == 0 {
+			t.Fatalf("%s: status=%d type=%q bytes=%d", asset.name, w.Code, w.Header().Get("Content-Type"), w.Body.Len())
+		}
+	}
+	for _, path := range []string{"missing.js", "go.mod", ".keep"} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/draftnote/assets/"+path, nil))
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("%s: status=%d, want 404", path, w.Code)
+		}
+	}
+}

@@ -1,0 +1,16 @@
+*
+!go.mod
+!go.sum
+!cmd/
+!cmd/**
+!internal/
+!internal/**
+!scripts/
+!scripts/docker-entrypoint.py
+!web/
+!web/draftnote/
+!web/draftnote/**
+web/draftnote/node_modules/
+web/draftnote/test/
+internal/server/assets/draftnote/**
+!internal/server/assets/draftnote/.keep

@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { JSDOM } from 'jsdom';
+import { createRenderer } from '../src/render.js';
+import { activateReadOnly } from '../src/wiki.js';
+
+test('formal HTML keeps original nodes and enhances only supported pre blocks without an editor', async () => {
+  const { window } = new JSDOM(`<article class="wiki-body"><h1 id="original">Original</h1><p style="color:red"><a href="/view?p=a">Link</a></p><pre><code class="language-json">{"x":"&lt;img&gt;"}</code></pre><pre><code class="language-shell">echo hello</code></pre><pre><code class="language-mermaid">graph TD; A-->B</code></pre><pre class="mermaid">graph TD; B-->C</pre><pre id="untouched">plain &lt;text&gt;</pre></article>`);
+  const article = window.document.querySelector('article');
+  const heading = article.querySelector('h1');
+  const paragraph = article.querySelector('p');
+  const plain = article.querySelector('#untouched');
+  const render = createRenderer(window, { renderDiagram: async () => ({ svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80"><text>Safe</text></svg>' }) });
+  await activateReadOnly(window.document, { render });
+  assert.equal(article.querySelector('h1'), heading);
+  assert.equal(article.querySelector('p'), paragraph);
+  assert.equal(paragraph.getAttribute('style'), 'color:red');
+  assert.equal(article.querySelector('a').getAttribute('href'), '/view?p=a');
+  assert.equal(article.querySelector('#untouched'), plain);
+  assert.equal(article.querySelectorAll('iframe[sandbox=""]').length, 2);
+  assert.equal(article.querySelectorAll('code .token').length > 0, true);
+  assert.equal(article.querySelector('code').textContent, '{"x":"<img>"}');
+  assert.equal(article.querySelector('img, .cm-editor, textarea'), null);
+  const html = article.innerHTML;
+  await activateReadOnly(window.document, { render });
+  assert.equal(article.innerHTML, html);
+  const entry = await readFile(new URL('../src/wiki.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(entry, /import\s.*(?:codemirror|editor\.js|main\.js)/i);
+});

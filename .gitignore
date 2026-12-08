@@ -1,0 +1,8 @@
+/go_recoll_webui
+*.test
+/data/
+/web/draftnote/node_modules/
+/internal/server/assets/draftnote/*
+!/internal/server/assets/draftnote/.keep
+!/web/draftnote/package.json
+!/web/draftnote/package-lock.json

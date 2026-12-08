@@ -1,0 +1,78 @@
+.draftnote-page { min-width: 0; --border: #cfcfcf; --text: #1c1c1c; --text-muted: #6c6c6c; --list-selected: #4a8fd8; --list-selected-text: #fff; --hover: #d0d0d0; --search-input-bg: #fff; }
+#document-transfer-dialog { width: min(32rem, calc(100vw - 3rem)); max-height: 85vh; overflow: auto; padding: 1.25rem; border: 1px solid #94a3b8; border-radius: 8px; color: var(--text, #1c1c1c); background: var(--search-input-bg, #fff); }
+#document-transfer-dialog::backdrop { background: rgb(0 0 0 / 40%); }
+#document-transfer-dialog h2 { font-size: 1.2rem; margin-top: 0; overflow-wrap: anywhere; }
+#document-transfer-dialog label { display: block; margin: .75rem 0; }
+#document-transfer-dialog [hidden] { display: none; }
+#document-transfer-dialog input[name="path"] { display: block; box-sizing: border-box; width: 100%; height: 36px; margin-top: .3rem; padding: 6px 10px; }
+#document-transfer-dialog button { min-height: 36px; }
+#document-transfer-dialog .primary:hover { background: #1c4899; color: #fff; border-color: #1c4899; }
+#transfer-status { height: 3em; overflow: auto; overflow-wrap: anywhere; white-space: pre-line; font-size: 14px; }
+.transfer-actions { display: flex; justify-content: flex-end; gap: .75rem; }
+.wiki-body .token.comment, .wiki-body .token.prolog { color: #64748b; }
+.wiki-body .token.property, .wiki-body .token.boolean, .wiki-body .token.number { color: #b45309; }
+.wiki-body .token.string { color: #15803d; }
+.wiki-body .token.keyword, .wiki-body .token.function { color: #6d28d9; }
+#draftnote-edit { min-width: 0; font-size: 14px; }
+#draftnote-edit fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
+#draftnote-edit label { display: block; margin: 10px 0 4px; font-weight: 600; }
+#draftnote-edit textarea { box-sizing: border-box; max-width: 100%; width: 100%; font: inherit; }
+#draftnote-edit textarea[name="body"] { min-height: 320px; font-family: ui-monospace, monospace; }
+.tag-chips { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; overflow: hidden; }
+.tag-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 8px; background: var(--hover); color: var(--text); border-radius: 10px; font-size: 14px; line-height: 1.4; flex-shrink: 0; }
+.tag-pill .tag-x { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 1px 4px; border-radius: 50%; }
+.tag-pill .tag-x:hover { background: var(--line); color: var(--ink); }
+#draftnote-tags { flex: 1 1 180px; min-width: 90px; max-width: 360px; margin: 0; }
+#draftnote-tags fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+#draftnote-tags .tag-chips, .draftnote-readonly-tags { overflow-x: auto; scrollbar-width: none; }
+#draftnote-tags .tag-pill, .draftnote-readonly-tags .tag-pill { font-size: 12px; line-height: 18px; }
+#draftnote-tags .tag-x { min-height: 0; height: 18px; padding: 0 4px; font-size: 12px; line-height: 18px; }
+#draftnote-tags #tag-input { min-width: 76px; height: 24px; padding: 2px 0; font-size: 12px; line-height: 20px; }
+#draftnote-tags-status { margin: 4px 0 8px; font-size: 12px; }
+#tag-input { flex: 1 1 60px; min-width: 60px; padding: 2px 0; border: none; background: transparent; color: var(--ink); font-size: 14px; }
+#tag-input::placeholder { color: var(--muted); }
+#draftnote-editor { min-width: 0; max-width: 100%; }
+#draftnote-editor .cm-editor { border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; font-size: 14px; }
+#draftnote-editor .cm-scroller { min-height: 320px; max-height: 70vh; overflow: auto; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; line-height: 1.55; }
+#draftnote-editor .cm-content { padding: 10px 0; overflow-wrap: anywhere; }
+#draftnote-editor .cm-line { padding: 0 10px; }
+#draftnote-editor .cm-gutters { background: #f8fafc; border-color: #e2e8f0; color: #64748b; }
+#draftnote-editor .cm-focused { outline: 2px solid #2563eb; outline-offset: 1px; }
+#draftnote-editor .cm-activeLine { background: #eff6ff; }
+#draftnote-save-status { min-height: 1.5em; margin: 8px 0; color: #475569; }
+#draftnote-save-status:empty { display: none; }
+.draftnote-edit-errors, .draftnote-conflict [role="alert"], .draftnote-mermaid [role="alert"] { color: #b91c1c; overflow-wrap: anywhere; }
+.draftnote-conflict { margin: 12px 0; padding: 12px; border: 1px solid #d97706; border-radius: 6px; background: #fffbeb; }
+.draftnote-conflict h2 { font-size: 15px; margin: 0 0 8px; }
+.draftnote-conflict button { margin: 4px 8px 4px 0; }
+.draftnote-conflict pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#draftnote-editor-preview { margin-top: 12px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 15px; line-height: 1.65; }
+#draftnote-editor-preview, .wiki-body[data-draftnote-render] { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+#draftnote-editor-preview pre, .wiki-body[data-draftnote-render] pre { max-width: 100%; overflow: auto; padding: 10px; background: #f8fafc; border-radius: 4px; font-size: 14px; }
+#draftnote-editor-preview table, .wiki-body[data-draftnote-render] table { display: block; max-width: 100%; overflow-x: auto; }
+.draftnote-mermaid { margin: 12px 0; max-width: 100%; overflow-x: auto; }
+.draftnote-mermaid iframe { display: block; max-width: 100%; height: auto; margin: auto; border: 0; }
+.draftnote-page .token.comment, .draftnote-page .token.prolog { color: #64748b; }
+.draftnote-page .token.property, .draftnote-page .token.tag, .draftnote-page .token.boolean, .draftnote-page .token.number { color: #b45309; }
+.draftnote-page .token.string, .draftnote-page .token.attr-value { color: #15803d; }
+.draftnote-page .token.keyword, .draftnote-page .token.function { color: #6d28d9; }
+.draftnote-page .token.operator, .draftnote-page .token.punctuation { color: #475569; }
+.draftnote-page .revision-body { display: flex; gap: 14px; height: 65vh; min-height: 300px; }
+.draftnote-page .rev-list { width: 280px; flex: 0 0 auto; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; }
+.draftnote-page .rev-item { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; cursor: pointer; font-size: 14px; font-weight: 400; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.draftnote-page .rev-item:hover { background: var(--hover); }
+.draftnote-page .rev-item.selected { background: var(--list-selected); color: var(--list-selected-text); }
+.draftnote-page .rev-diff { flex: 1; min-width: 0; overflow: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--search-input-bg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; line-height: 1.5; padding: 8px 0; }
+.draftnote-page .rev-empty { padding: 12px; color: var(--text-muted); font-family: inherit; }
+.draftnote-page .diff-line { padding: 0 10px; white-space: pre-wrap; word-break: break-word; }
+.draftnote-page .diff-add { background: rgba(46, 160, 67, 0.18); color: #1a7f37; }
+.draftnote-page .diff-del { background: rgba(207, 59, 59, 0.16); color: #b42318; }
+.draftnote-page .diff-hunk { color: var(--text-muted); background: var(--hover); }
+@media (max-width: 640px) {
+  .draftnote-page .revision-body { flex-direction: column; height: auto; }
+  .draftnote-page .rev-list { width: 100%; max-height: 200px; }
+  .draftnote-page .rev-diff { min-height: 240px; max-height: 65vh; }
+  #draftnote-editor .cm-scroller { min-height: 260px; max-height: 60vh; }
+  #draftnote-editor-preview { padding: 8px; }
+  .draftnote-conflict { padding: 8px; }
+}
